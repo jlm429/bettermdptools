@@ -594,15 +594,18 @@ def test_pendulum_worker_failure_is_not_cached_and_later_call_retries(
         rebuilt.close()
 
 
-def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
+@pytest.mark.parametrize("bins", [(1, 1, 1), (5, 3, 3)])
+@pytest.mark.filterwarnings("ignore:Max iterations reached before convergence")
+def test_pendulum_cache_round_trip(tmp_path, monkeypatch, bins):
     original = DiscretizedPendulum(
-        5, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=5
+        *bins, n_workers=1, cache_dir=tmp_path, dim_samples=5
     )
-    assert any(
-        len(transitions) > 1
-        for actions in original.P.values()
-        for transitions in actions.values()
-    )
+    if bins == (5, 3, 3):
+        assert any(
+            len(transitions) > 1
+            for actions in original.P.values()
+            for transitions in actions.values()
+        )
 
     def unexpected_build(self):
         pytest.fail("A valid cache should avoid rebuilding the model")
@@ -611,14 +614,27 @@ def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
         DiscretizedPendulum, "setup_transition_probabilities", unexpected_build
     )
     cached = DiscretizedPendulum(
-        5, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=5
+        *bins, n_workers=1, cache_dir=tmp_path, dim_samples=5
     )
 
     assert cached.P == original.P
+    original_planner = Planner(original.P)
+    original_values, original_track, original_policy = original_planner.value_iteration(
+        gamma=0.99, n_iters=3
+    )
+    cached_values, cached_track, cached_policy = Planner(cached.P).value_iteration(
+        gamma=0.99, n_iters=3
+    )
+    np.testing.assert_array_equal(cached_values, original_values)
+    np.testing.assert_array_equal(cached_track, original_track)
+    assert cached_policy == original_policy
     for actions in cached.P.values():
         for transitions in actions.values():
             assert isinstance(transitions, list)
             assert all(isinstance(transition, tuple) for transition in transitions)
+            assert all(
+                isinstance(transition[2], np.float64) for transition in transitions
+            )
             assert all(transition[3] is False for transition in transitions)
 
 
@@ -677,6 +693,7 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(
         "positive-reward",
         "below-minimum-reward",
         "bad-terminal-flag",
+        "true-terminal-flag",
     ],
 )
 def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
@@ -704,6 +721,7 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
         "positive-reward": ("<d", first_record + 16, 0.01),
         "below-minimum-reward": ("<d", first_record + 16, -16.28),
         "bad-terminal-flag": ("<B", first_record + 24, 2),
+        "true-terminal-flag": ("<B", first_record + 24, 1),
     }
     if damage == "incomplete":
         content.pop()
@@ -747,21 +765,24 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
     assert cache_file.read_bytes() == valid_content
 
 
-@pytest.mark.parametrize("invalid_reward", [float("nan"), 0.01, -16.28])
-def test_pendulum_publishes_cache_atomically(tmp_path, monkeypatch, invalid_reward):
+@pytest.mark.parametrize(
+    ("reward", "terminated"),
+    [(float("nan"), False), (0.01, False), (-16.28, False), (-1.0, True)],
+)
+def test_pendulum_publishes_cache_atomically(tmp_path, monkeypatch, reward, terminated):
     real_builder = pendulum_discretized.setup_transition_probabilities_for_state
 
-    def build_with_invalid_reward(args):
+    def build_with_invalid_transition(args):
         state, actions = real_builder(args)
         if state == 1:
-            probability, destination, _, terminated = actions[0][0]
-            actions[0][0] = (probability, destination, invalid_reward, terminated)
+            probability, destination, _, _ = actions[0][0]
+            actions[0][0] = (probability, destination, reward, terminated)
         return state, actions
 
     monkeypatch.setattr(
         pendulum_discretized,
         "setup_transition_probabilities_for_state",
-        build_with_invalid_reward,
+        build_with_invalid_transition,
     )
 
     with pytest.raises(RuntimeError, match="Pendulum transition model was invalid"):

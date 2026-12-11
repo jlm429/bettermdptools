@@ -207,8 +207,8 @@ def _read_cached_transition_model(cached_model_path, configuration):
                     if not _valid_transitions(records, states):
                         return None
                     model[state][action] = [
-                        (probability, destination, reward, bool(terminated))
-                        for probability, destination, reward, terminated in records
+                        (probability, destination, np.float64(reward), False)
+                        for probability, destination, reward, _ in records
                     ]
             if not file.read(1):
                 return model
