@@ -108,7 +108,9 @@ To migrate an existing call, remove the old CartPole bin and resolution
 arguments and regenerate the policy with planning or retrain the Q table with
 the new wrapper. To reuse an existing table, run the BetterMDPTools version and
 CartPole settings that generated it. The state IDs and model settings have
-changed. See the [CartPole experiment API and migration guide](https://github.com/jlm429/bettermdptools/blob/master/docs/api/experiments_api.md#cartpole).
+changed. Both CartPole constructors now accept only the documented Gymnasium
+wrapper stack and reject transforming wrappers such as `TransformReward`.
+See the [CartPole experiment API and migration guide](https://github.com/jlm429/bettermdptools/blob/master/docs/api/experiments_api.md#cartpole).
 
 ## Examples and documentation
 

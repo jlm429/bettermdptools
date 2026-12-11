@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DiscretizedCartPole(env)` and remove legacy bin, resolution, and direct
   model reward arguments. Regenerate policies and Q tables for the new
   encoder, or keep the original package version and wrapper settings to use
-  existing tables.
+  existing tables. Both constructors now require the documented Gymnasium
+  CartPole wrapper stack and reject transforming wrappers such as `TransformReward`.
 
 ### Security
 

@@ -177,6 +177,9 @@ reports time-limit truncation separately, and can return both flags together.
 - Use `DiscretizedCartPole(env)` for direct construction. This replaces the
   legacy bin and reward constructor arguments and per-bin model methods.
   Use `.transform_obs` for encoding and `.P` for transitions.
+- Pass a Gymnasium CartPole environment with only the supported wrappers
+  listed above. Both constructors reject transforming wrappers such as
+  `TransformReward` with `TypeError`.
 - Regenerate planning policies and retrain learned policies and Q tables for
   the new encoder. To keep using a legacy table, use the package version that
   generated it, such as `bettermdptools==0.11.0` for a table built with that

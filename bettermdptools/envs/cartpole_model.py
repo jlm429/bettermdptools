@@ -51,31 +51,23 @@ class _CartPolePhysics:
         return cls(**{field.name: getattr(env, field.name) for field in fields(cls)})
 
     def __post_init__(self):
-        if self.kinematics_integrator not in ("euler", "semi-implicit"):
-            raise ValueError(
-                "CartPole model requires euler or semi-implicit integration"
-            )
-        finite = (
+        numeric = (
             self.gravity,
+            self.total_mass,
             self.masspole,
+            self.length,
             self.polemass_length,
             self.force_mag,
             self.tau,
-        )
-        positive = (
-            self.total_mass,
-            self.length,
             self.x_threshold,
             self.theta_threshold_radians,
         )
-        if not all(np.isfinite(finite)):
+        if not all(np.isfinite(numeric)):
             raise ValueError("CartPole model requires finite physics parameters")
-        if not all(np.isfinite(positive)) or min(positive) <= 0:
-            raise ValueError(
-                "CartPole model requires positive, finite physics parameters"
-            )
-        if self.masspole >= self.total_mass:
-            raise ValueError("CartPole pole mass must be below total mass")
+        if min(self.x_threshold, self.theta_threshold_radians) <= 0:
+            raise ValueError("CartPole model requires positive termination thresholds")
+        if self.total_mass == 0:
+            raise ValueError("CartPole model requires nonzero total mass")
 
     def step(self, observations, action):
         x, velocity, angle, angular_velocity = np.moveaxis(observations, -1, 0)
@@ -84,15 +76,18 @@ class _CartPolePhysics:
         temp = (
             force + self.polemass_length * np.square(angular_velocity) * sine
         ) / self.total_mass
-        angle_acceleration = (self.gravity * sine - cosine * temp) / (
-            self.length * (4 / 3 - self.masspole * np.square(cosine) / self.total_mass)
+        angular_divisor = self.length * (
+            4 / 3 - self.masspole * np.square(cosine) / self.total_mass
         )
+        if np.any(angular_divisor == 0) or not np.all(np.isfinite(angular_divisor)):
+            raise ValueError("CartPole model requires finite, nonzero angular divisors")
+        angle_acceleration = (self.gravity * sine - cosine * temp) / angular_divisor
         acceleration = temp - (
             self.polemass_length * angle_acceleration * cosine / self.total_mass
         )
         next_velocity = velocity + self.tau * acceleration
         next_angular_velocity = angular_velocity + self.tau * angle_acceleration
-        if self.kinematics_integrator == "semi-implicit":
+        if self.kinematics_integrator != "euler":
             velocity, angular_velocity = next_velocity, next_angular_velocity
         next_x = x + self.tau * velocity
         next_angle = angle + self.tau * angular_velocity

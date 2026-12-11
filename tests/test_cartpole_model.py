@@ -109,18 +109,27 @@ def test_model_supports_rendering_wrappers(tmp_path, monkeypatch, human_renderin
             id="massless-pole",
         ),
         pytest.param({"tau": 0.0}, id="frozen-state"),
+        pytest.param(
+            {
+                "masscart": 0.0,
+                "masspole": 0.1,
+                "total_mass": 0.1,
+                "polemass_length": 0.05,
+            },
+            id="massless-cart",
+        ),
     ],
 )
 @pytest.mark.parametrize(
     ("integrator", "sutton_barto"),
-    list(product(("euler", "semi-implicit"), (False, True))),
+    list(product(("euler", "semi-implicit euler"), (False, True))),
 )
 def test_quadrature_matches_real_step(integrator, sutton_barto, physics_overrides):
     env = gym.make("CartPole-v1", sutton_barto_reward=sutton_barto)
     try:
         base = env.unwrapped
         base.kinematics_integrator = integrator
-        if integrator == "semi-implicit":
+        if integrator != "euler":
             base.gravity = 8.0
             base.total_mass = 1.3
             base.masspole = 0.2
@@ -187,17 +196,28 @@ def test_wrapper_preserves_reset_and_episode_flags():
         base.close()
 
 
-def test_model_rejects_incompatible_configuration():
+def test_model_rejects_transformed_rewards():
     env = gym.make("CartPole-v1")
     transformed = gym.wrappers.TransformReward(env, lambda reward: -reward)
     try:
         with pytest.raises(TypeError, match="supported wrappers"):
             CartpoleWrapper(transformed)
-        env.unwrapped.kinematics_integrator = "unexpected"
-        with pytest.raises(ValueError, match="semi-implicit"):
-            CartpoleWrapper(env)
     finally:
         transformed.close()
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [("total_mass", "nonzero total mass"), ("length", "nonzero angular divisors")],
+)
+def test_model_rejects_zero_dynamics_divisors(field, message):
+    env = gym.make("CartPole-v1")
+    try:
+        setattr(env.unwrapped, field, 0.0)
+        with pytest.raises(ValueError, match=message):
+            DiscretizedCartPole(env)
+    finally:
+        env.close()
 
 
 @pytest.mark.parametrize(
