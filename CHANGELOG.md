@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replace the CartPole discretization and transition model with a 324-state
+  interval grid. The model uses order-3 Gauss-Legendre quadrature and the
+  supplied Gymnasium instance's dynamics and reward mode.
+- Breaking change for CartPole. Use `CartpoleWrapper(env)` or
+  `DiscretizedCartPole(env)` and remove legacy bin, resolution, and direct
+  model reward arguments. Regenerate policies and Q tables for the new
+  encoder, or keep the original package version and wrapper settings to use
+  existing tables.
+
 ### Security
 
 - Pendulum now uses a bounded, validated binary transition cache. After upgrading,

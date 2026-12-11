@@ -97,7 +97,9 @@ def run(
         or a string import path such as
         "bettermdptools.envs.cartpole_wrapper:CartpoleWrapper".
     wrapper_kwargs:
-        Keyword arguments forwarded to the wrapper constructor.
+        Keyword arguments forwarded to the wrapper constructor. The registered
+        CartPole wrapper uses a fixed 324-state grid and needs no wrapper
+        arguments. Pass Gymnasium options through `env_kwargs`.
     algo_kwargs:
         Keyword arguments forwarded to the selected algorithm implementation.
     eval_kwargs:

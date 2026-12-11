@@ -96,6 +96,20 @@ Gymnasium's built-in tabular transition models live on `env.unwrapped.P`.
 BetterMDPTools wrappers expose their generated models through `.P` and convert
 continuous or context-dependent observations into discrete state spaces.
 
+### CartPole
+
+Use `CartpoleWrapper(gym.make("CartPole-v1"))` directly or let the experiments
+registry apply it through `run(..., env_id="CartPole-v1")`. Both use the
+324-state interval model, with a `(3, 3, 12, 3)` grid over cart position,
+cart velocity, pole angle, and angular velocity. The transition model uses the
+supplied Gymnasium instance's dynamics and reward settings.
+
+To migrate an existing call, remove the old CartPole bin and resolution
+arguments and regenerate the policy with planning or retrain the Q table with
+the new wrapper. To reuse an existing table, run the BetterMDPTools version and
+CartPole settings that generated it. The state IDs and model settings have
+changed. See the [CartPole experiment API and migration guide](https://github.com/jlm429/bettermdptools/blob/master/docs/api/experiments_api.md#cartpole).
+
 ## Examples and documentation
 
 The [`examples/`](https://github.com/jlm429/bettermdptools/tree/master/examples)
@@ -106,7 +120,7 @@ directory contains executed notebooks with saved plots and results:
 - [`blackjack.ipynb`](https://github.com/jlm429/bettermdptools/blob/master/examples/blackjack.ipynb)
   compares planning and Q-learning on the exact Blackjack model.
 - [`cartpole.ipynb`](https://github.com/jlm429/bettermdptools/blob/master/examples/cartpole.ipynb)
-  applies planning and Q-learning to discretized CartPole.
+  evaluates discounted value iteration and compares seeded Q-learning runs.
 - [`plots.ipynb`](https://github.com/jlm429/bettermdptools/blob/master/examples/plots.ipynb)
   covers learning curves, convergence diagnostics, figure composition, and
   style controls.

@@ -28,47 +28,14 @@ class CustomTransformObservation(gym.wrappers.TransformObservation):
 
 
 class CartpoleWrapper(gym.Wrapper):
-    """Expose discretized CartPole observations and a tabular model."""
+    """Expose 324 discrete CartPole states and a tabular transition model.
 
-    def __init__(
-        self,
-        env,
-        position_bins=10,
-        velocity_bins=10,
-        angular_velocity_bins=10,
-        threshold_bins=0.5,
-        angular_center_resolution=0.1,
-        angular_outer_resolution=0.5,
-    ):
-        """
-        Modify the observation space and create transition and reward matrix P.
+    See `DiscretizedCartPole` for supported environments and model geometry.
+    The wrapped environment supplies rewards and both episode flags at runtime.
+    """
 
-        Parameters
-        ----------
-        env : gymnasium.Env
-            Base environment.
-        position_bins : int, optional
-            Number of discrete bins for the cart's position.
-        velocity_bins : int, optional
-            Number of discrete bins for the cart's velocity.
-        angular_velocity_bins : int, optional
-            Number of discrete bins for the pole's angular velocity.
-        threshold_bins : float, optional
-            Step size for binned physics calculations.
-        angular_center_resolution : float, optional
-            The resolution of angle bins near the center (around zero).
-        angular_outer_resolution : float, optional
-            The resolution of angle bins away from the center.
-        """
-        dpole = DiscretizedCartPole(
-            position_bins=position_bins,
-            velocity_bins=velocity_bins,
-            angular_velocity_bins=angular_velocity_bins,
-            threshold_bins=threshold_bins,
-            angular_center_resolution=angular_center_resolution,
-            angular_outer_resolution=angular_outer_resolution,
-            sutton_barto_reward=getattr(env.unwrapped, "_sutton_barto_reward", False),
-        )
+    def __init__(self, env: gym.Env):
+        dpole = DiscretizedCartPole(env)
         self._P = dpole.P
         self._transform_obs = dpole.transform_obs
         env = CustomTransformObservation(
@@ -78,20 +45,14 @@ class CartpoleWrapper(gym.Wrapper):
 
     @property
     def P(self):
-        """
-        Returns
-        -------
-        dict
-            Transition/reward matrix.
+        """Transitions keyed by state then action.
+
+        Each entry is a list of (probability, next state, reward, terminated)
+        tuples. The termination flag covers physical failure.
         """
         return self._P
 
     @property
     def transform_obs(self):
-        """
-        Returns
-        -------
-        lambda
-            Function that converts the observation.
-        """
+        """Encode raw CartPole observations using the model's grid."""
         return self._transform_obs

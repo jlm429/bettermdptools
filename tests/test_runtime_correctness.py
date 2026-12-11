@@ -936,7 +936,7 @@ def test_rendering_preserves_supported_modeled_wrappers_and_closes_copy(
     if env_name == "blackjack":
         env = BlackjackWrapper(base_env)
     elif env_name == "cartpole":
-        env = CartpoleWrapper(base_env, position_bins=2, velocity_bins=2)
+        env = CartpoleWrapper(base_env)
     elif env_name == "acrobot":
         env = AcrobotWrapper(base_env, angle_bins=2, velocity_bins=2)
     else:

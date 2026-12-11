@@ -10,7 +10,7 @@ from bettermdptools.algorithms.rl import RL
 from bettermdptools.envs.acrobot_model import DiscretizedAcrobot
 from bettermdptools.envs.acrobot_wrapper import AcrobotWrapper
 from bettermdptools.envs.blackjack_wrapper import BlackjackWrapper
-from bettermdptools.envs.cartpole_model import DiscretizedCartPole
+from bettermdptools.envs.cartpole_model import _CartPolePhysics
 from bettermdptools.envs.cartpole_wrapper import CartpoleWrapper
 from bettermdptools.envs.pendulum_wrapper import PendulumWrapper
 from bettermdptools.experiments import run
@@ -42,15 +42,7 @@ def assert_transition_model(P, n_states, n_actions):
             AcrobotWrapper,
             {"angle_bins": 2, "velocity_bins": 2},
         ),
-        (
-            "CartPole-v1",
-            CartpoleWrapper,
-            {
-                "position_bins": 2,
-                "velocity_bins": 2,
-                "angular_velocity_bins": 2,
-            },
-        ),
+        ("CartPole-v1", CartpoleWrapper, {}),
         (
             "Pendulum-v1",
             PendulumWrapper,
@@ -320,59 +312,34 @@ def test_acrobot_model_one_step_agrees_with_seeded_gymnasium_dynamics():
         env.close()
 
 
-def test_cartpole_model_uses_current_default_rewards_and_strict_boundaries():
-    model = DiscretizedCartPole(
-        position_bins=3,
-        velocity_bins=3,
-        angular_velocity_bins=3,
-        threshold_bins=0.0,
-        angular_center_resolution=0.1,
-        angular_outer_resolution=0.5,
-    )
-
-    assert {
-        reward
-        for actions in model.P.values()
-        for transitions in actions.values()
-        for _, _, reward, _ in transitions
-    } == {1.0}
-
-    positive_threshold_index = len(model.angle_bins) - 1
-    _, reward, terminated = model.compute_next_state(
-        position_idx=1,
-        velocity_idx=1,
-        angle_idx=positive_threshold_index,
-        angular_velocity_idx=1,
-        action=0,
-    )
-    assert reward == 1.0
-    assert not terminated
-
-
-def test_cartpole_transform_clips_supported_terminal_observations():
-    model = DiscretizedCartPole(
-        position_bins=3,
-        velocity_bins=3,
-        angular_velocity_bins=3,
-        threshold_bins=0.02,
-        angular_center_resolution=0.1,
-        angular_outer_resolution=0.5,
-    )
-
-    lower = np.array([-4.8, -np.inf, -0.42, -np.inf])
-    upper = np.array([4.8, np.inf, 0.42, np.inf])
-    assert model.transform_obs(lower) == 0
-    assert model.transform_obs(upper) == model.n_states - 1
+@pytest.mark.parametrize("sign", [-1, 1])
+@pytest.mark.parametrize(
+    ("axis", "threshold"), [(0, "x_threshold"), (2, "theta_threshold_radians")]
+)
+def test_cartpole_model_and_wrapper_use_strict_boundaries(axis, threshold, sign):
+    env = CartpoleWrapper(gym.make("CartPole-v1"))
+    try:
+        physics = _CartPolePhysics.from_env(env.unwrapped)
+        limit = sign * getattr(env.unwrapped, threshold)
+        for coordinate, terminal in [
+            (limit, False),
+            (np.nextafter(limit, sign * np.inf), True),
+        ]:
+            env.reset(seed=417)
+            state = np.zeros(4)
+            state[axis] = coordinate
+            env.unwrapped.state = state
+            successor, model_terminal = physics.step(state, 0)
+            observation, reward, terminated, truncated, _ = env.step(0)
+            assert model_terminal == terminated == terminal
+            assert reward == 1.0 and not truncated
+            assert observation == env.transform_obs(successor.astype(np.float32))
+    finally:
+        env.close()
 
 
 def test_cartpole_sutton_barto_reward_option_is_preserved_in_model():
-    env = CartpoleWrapper(
-        gym.make("CartPole-v1", sutton_barto_reward=True),
-        position_bins=3,
-        velocity_bins=3,
-        angular_velocity_bins=3,
-        threshold_bins=0.02,
-    )
+    env = CartpoleWrapper(gym.make("CartPole-v1", sutton_barto_reward=True))
     try:
         rewards_by_terminal = {
             terminal: reward
@@ -389,15 +356,7 @@ def test_cartpole_sutton_barto_reward_option_is_preserved_in_model():
     ("env_id", "wrapper_class", "wrapper_kwargs"),
     [
         ("Acrobot-v1", AcrobotWrapper, {"angle_bins": 2, "velocity_bins": 2}),
-        (
-            "CartPole-v1",
-            CartpoleWrapper,
-            {
-                "position_bins": 2,
-                "velocity_bins": 2,
-                "angular_velocity_bins": 2,
-            },
-        ),
+        ("CartPole-v1", CartpoleWrapper, {}),
     ],
 )
 def test_discretized_wrapper_models_feed_planning_algorithms(

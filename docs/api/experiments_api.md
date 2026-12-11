@@ -127,6 +127,62 @@ dictionary `P` and discrete state and action spaces.
 
 If `P` cannot be obtained, `run(...)` raises an error.
 
+### CartPole
+
+The registry automatically wraps `CartPole-v1` with `CartpoleWrapper`. For
+example, this runs discounted value iteration and evaluates the policy with a
+seeded reset sequence.
+
+```python
+import numpy as np
+from bettermdptools.experiments import run
+
+out = run(
+    "vi",
+    "CartPole-v1",
+    seed=950000,
+    algo_kwargs={"gamma": 0.99, "n_iters": 1001, "theta": 1e-6, "dtype": np.float64},
+    eval_kwargs={"n_iters": 32},
+)
+```
+
+The model uses 324 uniform cells in a `(3, 3, 12, 3)` grid over cart position,
+cart velocity, pole angle, and angular velocity. Position and angle limits
+come from the instance's physical thresholds. The velocity limits are
+±3 m/s and ±1.5 rad/s. Interior edges belong to the cell on their right, and
+observations beyond the grid map to the outer cells. States are numbered in
+C order, with angular velocity varying fastest.
+
+Each state-action row uses order-3 Gauss-Legendre quadrature along each of the
+four axes to approximate a uniform distribution of starting points within the
+cell. It uses the instance's Euler or semi-implicit dynamics. Gymnasium's
+standard chain and the transparent `RecordEpisodeStatistics` and
+`RenderCollection` wrappers are supported. Recreate the model or wrapper after
+changing the instance's physics or reward settings.
+
+Pass Gymnasium options such as `sutton_barto_reward` or `max_episode_steps`
+through `env_kwargs` in `run`, or through `gym_kwargs` in `EnvFactory.make`.
+The model uses +1 per step in the default reward mode, including the terminal
+step. In Sutton-Barto mode it uses 0 until physical termination and −1 on
+termination. Model `P` records physical termination. The live environment
+reports time-limit truncation separately, and can return both flags together.
+
+#### Migrating existing CartPole code
+
+- Use `CartpoleWrapper(env)` or omit CartPole `wrapper_kwargs` in experiments.
+  The legacy arguments `position_bins`, `velocity_bins`,
+  `angular_velocity_bins`, `threshold_bins`, `angular_center_resolution` and
+  `angular_outer_resolution` have no equivalent in the fixed grid. Remove
+  them from calls, including positional arguments.
+- Use `DiscretizedCartPole(env)` for direct construction. This replaces the
+  legacy bin and reward constructor arguments and per-bin model methods.
+  Use `.transform_obs` for encoding and `.P` for transitions.
+- Regenerate planning policies and retrain learned policies and Q tables for
+  the new encoder. To keep using a legacy table, use the package version that
+  generated it, such as `bettermdptools==0.11.0` for a table built with that
+  release, and restore the original CartPole configuration. Tables rely on
+  the original state numbering and cell membership.
+
 ## Stability notes
 
 This entrypoint is intended to be helpful and lightweight.

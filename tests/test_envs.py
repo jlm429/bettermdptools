@@ -20,7 +20,7 @@ class TestEnvs(unittest.TestCase):
         base_env = gym.make("Blackjack-v1", render_mode=None)
         cls.blackjack = BlackjackWrapper(base_env)
         base_env = gym.make("CartPole-v1", render_mode=None)
-        cls.cartpole = CartpoleWrapper(base_env, position_bins=2, velocity_bins=2)
+        cls.cartpole = CartpoleWrapper(base_env)
         cls.frozen_lake = gym.make("FrozenLake8x8-v1", render_mode=None)
         cls.taxi = gym.make("Taxi-v4", render_mode=None)
 
@@ -68,13 +68,23 @@ class TestEnvs(unittest.TestCase):
         self.assertIsNotNone(mean_score, "Mean test score should not be None")
 
     def test_cartpole_value_iteration(self):
-        V, V_track, pi = Planner(self.cartpole.P).value_iteration(n_iters=2)
-        self.assertIsNotNone(V, "Value function should not be None")
-        self.assertIsNotNone(pi, "Policy should not be None")
-
-        test_scores = TestEnv.test_env(env=self.cartpole, n_iters=1, pi=pi)
-        mean_score = np.mean(test_scores)
-        self.assertIsNotNone(mean_score, "Mean test score should not be None")
+        values, _, policy = Planner(self.cartpole.P).value_iteration_vectorized(
+            gamma=0.99, n_iters=1001, theta=1e-6, dtype=np.float64
+        )
+        self.assertEqual(values.shape, (324,))
+        self.assertEqual(set(policy), set(range(324)))
+        for seed in range(950000, 950008):
+            state, _ = self.cartpole.reset(seed=seed)
+            for step in range(1, 501):
+                state, reward, terminated, truncated, _ = self.cartpole.step(
+                    policy[state]
+                )
+                self.assertEqual(reward, 1.0)
+                self.assertFalse(terminated)
+                if truncated:
+                    break
+            self.assertTrue(truncated)
+            self.assertEqual(step, 500)
 
     def test_fl_value_iteration(self):
         V, V_track, pi = Planner(self.frozen_lake.unwrapped.P).value_iteration(
