@@ -101,24 +101,11 @@ class _CartPolePhysics:
 
 
 class DiscretizedCartPole:
-    """Build a 324-state tabular model from a supplied Gymnasium CartPole.
+    """Build a tabular model from a supplied Gymnasium CartPole.
 
-    The uniform grid has (3, 3, 12, 3) cells along cart position, cart velocity,
-    pole angle, and angular velocity. Position and angle use the instance's
-    termination thresholds. Velocity bounds are ±3 m/s and ±1.5 rad/s.
-
-    Each row of `P` aggregates the weighted successors of 81 Gauss-Legendre
-    quadrature points under a uniform distribution within the cell. Termination
-    uses the continuous successor, and the next state uses the same float32
-    observation precision as Gymnasium. Time-limit truncation is handled by the
-    live environment.
-
-    The model snapshots dynamics and reward settings at construction. Rebuild
-    it after changing either. Supported environments are Gymnasium's
-    `CartPoleEnv` with Euler or semi-implicit integration, optionally wrapped by
-    `TimeLimit`, `OrderEnforcing`, `PassiveEnvChecker`,
-    `RecordEpisodeStatistics`, `RecordVideo`, `RenderCollection`, or
-    `HumanRendering`.
+    Use `n_states` for the state count and `P` for the transitions.
+    See the [CartPole reference](https://github.com/jlm429/bettermdptools/blob/master/docs/api/experiments_api.md#cartpole)
+    for the grid, transition rules, supported environments, and migration guide.
     """
 
     def __init__(self, env: gym.Env):
@@ -141,9 +128,7 @@ class DiscretizedCartPole:
     def transform_obs(self, observation):
         """Encode one CartPole observation as a C-order state index.
 
-        Supply the four CartPole coordinates in a single vector. Interior
-        edges belong to the cell on their right. Overflow maps to the outer
-        cells.
+        Supply the four CartPole coordinates in a single vector.
         """
         observation = np.asarray(observation)
         if observation.shape != (len(_SHAPE),):

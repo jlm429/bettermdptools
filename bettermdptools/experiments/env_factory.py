@@ -138,9 +138,7 @@ class EnvFactory:
             - string: resolved via import ("pkg.mod:Class" or "pkg.mod.Class")
             If None, a small built-in registry is consulted.
         wrapper_kwargs:
-            Keyword arguments forwarded to the wrapper constructor. The
-            registered CartPole wrapper uses a fixed 324-state grid and needs
-            no wrapper arguments. Pass Gymnasium options through `gym_kwargs`.
+            Keyword arguments forwarded to the wrapper constructor.
 
         Returns
         -------

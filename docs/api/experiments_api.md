@@ -155,10 +155,16 @@ C order, with angular velocity varying fastest.
 
 Each state-action row uses order-3 Gauss-Legendre quadrature along each of the
 four axes to approximate a uniform distribution of starting points within the
-cell. It uses the instance's Euler or semi-implicit dynamics. Gymnasium's
-standard chain and the transparent `RecordEpisodeStatistics`, `RecordVideo`,
-`RenderCollection`, and `HumanRendering` wrappers are supported. Recreate the
-model or wrapper after changing the instance's physics or reward settings.
+cell. The model follows Gymnasium's integrator selection. The setting
+`"euler"` selects Euler integration, and other values select semi-implicit
+integration. The continuous successor determines physical termination before
+its coordinates are converted to float32 for encoding.
+
+Both constructors accept Gymnasium's `CartPoleEnv` and the exact Gymnasium
+wrapper classes `TimeLimit`, `OrderEnforcing`, `PassiveEnvChecker`,
+`RecordEpisodeStatistics`, `RecordVideo`, `RenderCollection`, and
+`HumanRendering`. Recreate the model or wrapper after changing the instance's
+physics or reward settings.
 
 Pass Gymnasium options such as `sutton_barto_reward` or `max_episode_steps`
 through `env_kwargs` in `run`, or through `gym_kwargs` in `EnvFactory.make`.
@@ -176,9 +182,9 @@ reports time-limit truncation separately, and can return both flags together.
   them from calls, including positional arguments.
 - Use `DiscretizedCartPole(env)` for direct construction. This replaces the
   legacy bin and reward constructor arguments and per-bin model methods.
-  Use `model.transform_obs(observation)` to encode one observation and
-  `model.P` for transitions. Size tables with `model.n_states` for the
-  state count and `env.action_space.n` for the action count.
+  Use `model.transform_obs(observation)` to encode a single four-coordinate
+  observation and `model.P` for transitions. Size tables with `model.n_states`
+  for the state count and `env.action_space.n` for the action count.
 - Pass a Gymnasium CartPole environment with only the supported wrappers
   listed above. Both constructors reject transforming wrappers such as
   `TransformReward` with `TypeError`.

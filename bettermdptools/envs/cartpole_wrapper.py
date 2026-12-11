@@ -28,7 +28,7 @@ class CustomTransformObservation(gym.wrappers.TransformObservation):
 
 
 class CartpoleWrapper(gym.Wrapper):
-    """Expose 324 discrete CartPole states and a tabular transition model.
+    """Expose discrete CartPole observations and a tabular transition model.
 
     See `DiscretizedCartPole` for supported environments and model geometry.
     The wrapped environment supplies rewards and both episode flags at runtime.
