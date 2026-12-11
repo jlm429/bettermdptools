@@ -594,6 +594,13 @@ def test_pendulum_worker_failure_is_not_cached_and_later_call_retries(
         rebuilt.close()
 
 
+@pytest.fixture(params=["native", "portable"])
+def pendulum_cache_open_mode(request, monkeypatch):
+    if request.param == "portable":
+        monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+
+
+@pytest.mark.usefixtures("pendulum_cache_open_mode")
 def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
     original = DiscretizedPendulum(
         5, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=5
@@ -623,6 +630,7 @@ def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("linked", [False, True])
+@pytest.mark.usefixtures("pendulum_cache_open_mode")
 def test_pendulum_ignores_legacy_cache_in_default_directory(
     tmp_path, monkeypatch, linked
 ):

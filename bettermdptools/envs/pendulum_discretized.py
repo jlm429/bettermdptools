@@ -85,9 +85,14 @@ def _valid_transitions(transitions, states):
 
 
 def _open_cache(path, flags):
-    no_follow = getattr(os, "O_NOFOLLOW", None)
-    if no_follow is None:
-        raise OSError(errno.ENOTSUP, "Safe cache opening is unavailable", path)
+    no_follow = getattr(os, "O_NOFOLLOW", 0)
+    if not no_follow:
+        info = os.lstat(path)
+        attributes = getattr(info, "st_file_attributes", 0)
+        if not stat.S_ISREG(info.st_mode) or (
+            attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise OSError(errno.EINVAL, "Cache entry is not a regular file", path)
     # Opening a named pipe must not block before the regular-file check.
     return os.open(path, flags | no_follow | getattr(os, "O_NONBLOCK", 0))
 
