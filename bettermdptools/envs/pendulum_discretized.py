@@ -3,24 +3,33 @@ Author: Aleksandr Spiridonov
 BSD 3-Clause License
 """
 
-import gzip
 import os
-import pickle
+import stat
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from math import fsum, isclose, isfinite
 from multiprocessing import get_start_method
 from numbers import Integral
+from struct import Struct
+from struct import error as StructError
 from tempfile import NamedTemporaryFile
 
 import numpy as np
 
 from bettermdptools.envs.binning import generate_bin_edges
 
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 CACHED_P_PATH_FORMAT = (
     "cached_P_discretized_pendulum_v{cache_version}_{angle_bins}_"
-    "{angular_velocity_bins}_{action_bins}_{dim_samples}.pkl.gz"
+    "{angular_velocity_bins}_{action_bins}_{dim_samples}.bin"
 )
+
+# Header: magic, version, angle bins, velocity bins, torque bins, samples.
+# Each state/action in index order stores a count followed by that many records.
+_CACHE_HEADER = Struct("<4s5Q")
+_CACHE_COUNT = Struct("<Q")
+_CACHE_TRANSITION = Struct("<dQdB")
+_CACHE_MAGIC = b"BMPT"
 
 
 def _can_start_worker_processes():
@@ -46,19 +55,107 @@ def _is_complete_transition_model(model, state_space, action_space):
     )
 
 
-def _write_cached_transition_model(model, cached_model_path):
+def _cache_shape(configuration):
+    angle_bins, velocity_bins, action_bins, samples = configuration
+    states = angle_bins * velocity_bins
+    # The generator groups samples by destination, yielding at most one
+    # transition per destination and at most one per interior sample pair.
+    return states, action_bins, min(states, (samples - 2) ** 2)
+
+
+def _valid_transitions(transitions, states):
+    destinations = set()
+    for probability, destination, reward, terminated in transitions:
+        if (
+            not 0 < probability <= 1
+            or not 0 <= destination < states
+            or destination in destinations
+            or not isfinite(reward)
+            or terminated != 0  # Pendulum has no terminal states.
+        ):
+            return False
+        destinations.add(destination)
+    return isclose(
+        fsum(probability for probability, *_ in transitions),
+        1.0,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    )
+
+
+def _open_cache(path, flags):
+    # Opening a named pipe must not block before the regular-file check.
+    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+
+
+def _read_cached_transition_model(cached_model_path, configuration):
+    """Read bounded, fixed-size records for the requested model only."""
+    states, actions, max_outcomes = _cache_shape(configuration)
+    cells = states * actions
+    minimum_size = _CACHE_HEADER.size + cells * (
+        _CACHE_COUNT.size + _CACHE_TRANSITION.size
+    )
+    maximum_size = _CACHE_HEADER.size + cells * (
+        _CACHE_COUNT.size + max_outcomes * _CACHE_TRANSITION.size
+    )
+    try:
+        with open(cached_model_path, "rb", opener=_open_cache) as file:
+            info = os.fstat(file.fileno())
+            if not stat.S_ISREG(info.st_mode) or not (
+                minimum_size <= info.st_size <= maximum_size
+            ):
+                return None
+            header = _CACHE_HEADER.unpack(file.read(_CACHE_HEADER.size))
+            if header != (_CACHE_MAGIC, CACHE_VERSION, *configuration):
+                return None
+
+            model = {}
+            for state in range(states):
+                model[state] = {}
+                for action in range(actions):
+                    (count,) = _CACHE_COUNT.unpack(file.read(_CACHE_COUNT.size))
+                    if not 1 <= count <= max_outcomes:
+                        return None
+                    records = [
+                        _CACHE_TRANSITION.unpack(file.read(_CACHE_TRANSITION.size))
+                        for _ in range(count)
+                    ]
+                    if not _valid_transitions(records, states):
+                        return None
+                    model[state][action] = [
+                        (probability, destination, reward, bool(terminated))
+                        for probability, destination, reward, terminated in records
+                    ]
+            if not file.read(1):
+                return model
+    except (OSError, StructError):
+        pass
+    return None
+
+
+def _write_cached_transition_model(model, cached_model_path, configuration):
     """Atomically publish a completed transition model."""
+    states, actions, max_outcomes = _cache_shape(configuration)
     cache_dir = os.path.dirname(cached_model_path)
-    with NamedTemporaryFile(dir=cache_dir, delete=False) as temporary_file:
-        temporary_path = temporary_file.name
+    temporary_file = NamedTemporaryFile(dir=cache_dir, delete=False)
 
     try:
-        with gzip.open(temporary_path, "wb") as file:
-            pickle.dump(model, file)
-        os.replace(temporary_path, cached_model_path)
+        with temporary_file as file:
+            file.write(_CACHE_HEADER.pack(_CACHE_MAGIC, CACHE_VERSION, *configuration))
+            for state in range(states):
+                for action in range(actions):
+                    records = model[state][action]
+                    if not 1 <= len(records) <= max_outcomes or not _valid_transitions(
+                        records, states
+                    ):
+                        raise RuntimeError("Pendulum transition model was invalid")
+                    file.write(_CACHE_COUNT.pack(len(records)))
+                    for transition in records:
+                        file.write(_CACHE_TRANSITION.pack(*transition))
+        os.replace(temporary_file.name, cached_model_path)
     finally:
         try:
-            os.unlink(temporary_path)
+            os.unlink(temporary_file.name)
         except FileNotFoundError:
             pass
 
@@ -370,7 +467,13 @@ class DiscretizedPendulum:
         )
         self.torque_bin_edges = generate_bin_edges(2, torque_bins, 3, center=False)
 
-        self.state_space = angle_bins * angular_velocity_bins
+        configuration = (
+            int(angle_bins),
+            int(angular_velocity_bins),
+            int(torque_bins),
+            dim_samples,
+        )
+        self.state_space = configuration[0] * configuration[1]
         self.action_space = torque_bins
 
         self.P = {
@@ -391,15 +494,8 @@ class DiscretizedPendulum:
 
         os.makedirs(cache_dir, exist_ok=True)
 
-        cached_P = None
-        if os.path.exists(cached_P_filepath):
-            try:
-                with gzip.open(cached_P_filepath, "rb") as file:
-                    cached_P = pickle.load(file)
-            except (EOFError, OSError, pickle.PickleError):
-                pass
-
-        if _is_complete_transition_model(cached_P, self.state_space, self.action_space):
+        cached_P = _read_cached_transition_model(cached_P_filepath, configuration)
+        if cached_P is not None:
             self.P = cached_P
         else:
             self.setup_transition_probabilities()
@@ -409,7 +505,7 @@ class DiscretizedPendulum:
                 raise RuntimeError(
                     "Pendulum transition model construction was incomplete"
                 )
-            _write_cached_transition_model(self.P, cached_P_filepath)
+            _write_cached_transition_model(self.P, cached_P_filepath, configuration)
 
     def discretize_angle(self, angle):
         """Map a finite angle to its discrete bin index."""

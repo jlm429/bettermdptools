@@ -1,5 +1,7 @@
+import builtins
 import gzip
 import pickle
+import struct
 import sys
 import warnings
 from importlib import metadata
@@ -488,7 +490,7 @@ def test_pendulum_cache_identity_includes_sampling_resolution(tmp_path):
 
     assert samples3.P != samples5.P
     assert samples5.P == fresh_samples5.P
-    assert len(list(Path(shared_cache).glob("*.pkl.gz"))) == 2
+    assert len(list(Path(shared_cache).glob("*.bin"))) == 2
 
 
 def test_pendulum_parallel_and_serial_construction_are_identical(tmp_path):
@@ -569,7 +571,7 @@ def test_pendulum_worker_failure_is_not_cached_and_later_call_retries(
     finally:
         failed_env.close()
 
-    assert list(tmp_path.glob("*.pkl.gz")) == []
+    assert list(tmp_path.iterdir()) == []
 
     rebuilt = PendulumWrapper(
         gym.make("Pendulum-v1"),
@@ -591,27 +593,128 @@ def test_pendulum_worker_failure_is_not_cached_and_later_call_retries(
         rebuilt.close()
 
 
-def test_pendulum_rebuilds_an_incomplete_cached_model(tmp_path):
-    model = DiscretizedPendulum(3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3)
-    cache_file = next(tmp_path.glob("*.pkl.gz"))
-    with gzip.open(cache_file, "wb") as file:
+def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
+    original = DiscretizedPendulum(
+        5, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=5
+    )
+    assert any(
+        len(transitions) > 1
+        for actions in original.P.values()
+        for transitions in actions.values()
+    )
+
+    def unexpected_build(self):
+        pytest.fail("A valid cache should avoid rebuilding the model")
+
+    monkeypatch.setattr(
+        DiscretizedPendulum, "setup_transition_probabilities", unexpected_build
+    )
+    cached = DiscretizedPendulum(
+        5, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=5
+    )
+
+    assert cached.P == original.P
+    for actions in cached.P.values():
+        for transitions in actions.values():
+            assert isinstance(transitions, list)
+            assert all(isinstance(transition, tuple) for transition in transitions)
+            assert all(transition[3] is False for transition in transitions)
+
+
+def test_pendulum_ignores_legacy_cache_in_default_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    legacy = tmp_path / "cached" / "cached_P_discretized_pendulum_v2_3_3_3_3.pkl.gz"
+    legacy.parent.mkdir()
+    with gzip.open(legacy, "wb") as file:
         pickle.dump({}, file)
+    legacy_content = legacy.read_bytes()
+
+    def guard_legacy_open(real_open):
+        def checked_open(filename, *args, **kwargs):
+            if Path(filename).name == legacy.name:
+                pytest.fail("The legacy cache was opened")
+            return real_open(filename, *args, **kwargs)
+
+        return checked_open
+
+    monkeypatch.setattr(builtins, "open", guard_legacy_open(builtins.open))
+    monkeypatch.setattr(gzip, "open", guard_legacy_open(gzip.open))
+
+    model = DiscretizedPendulum(3, 3, 3, n_workers=1, dim_samples=3)
+
+    assert len(model.P) == 9
+    assert (legacy.parent / "cached_P_discretized_pendulum_v3_3_3_3_3.bin").is_file()
+    assert legacy.read_bytes() == legacy_content
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "incomplete",
+        "trailing-data",
+        "wrong-version",
+        "wrong-dimensions",
+        "wrong-samples",
+        "empty-action",
+        "too-many-outcomes",
+        "bad-probability-total",
+        "bad-next-state",
+        "nonfinite-reward",
+        "bad-terminal-flag",
+    ],
+)
+def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
+    model = DiscretizedPendulum(3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3)
+    cache_file = next(tmp_path.glob("*.bin"))
+    valid_content = cache_file.read_bytes()
+    content = bytearray(valid_content)
+    header_size = struct.calcsize("<4s5Q")
+    first_record = header_size + struct.calcsize("<Q")
+    changes = {
+        "wrong-version": ("<Q", 4, 2),
+        "wrong-dimensions": ("<Q", struct.calcsize("<4sQ"), 5),
+        "wrong-samples": ("<Q", struct.calcsize("<4s4Q"), 5),
+        "empty-action": ("<Q", header_size, 0),
+        "too-many-outcomes": ("<Q", header_size, 2),
+        "bad-probability-total": ("<d", first_record, 0.5),
+        "bad-next-state": ("<Q", first_record + 8, model.state_space),
+        "nonfinite-reward": ("<d", first_record + 16, float("nan")),
+        "bad-terminal-flag": ("<B", first_record + 24, 2),
+    }
+    if damage == "incomplete":
+        content.pop()
+    elif damage == "trailing-data":
+        content.extend(b"\0")
+    else:
+        record_format, offset, value = changes[damage]
+        struct.pack_into(record_format, content, offset, value)
+    cache_file.write_bytes(content)
 
     rebuilt = DiscretizedPendulum(
         3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3
     )
 
     assert rebuilt.P == model.P
+    assert cache_file.read_bytes() == valid_content
 
 
 def test_pendulum_publishes_cache_atomically(tmp_path, monkeypatch):
-    def fail_during_serialization(model, file):
-        file.write(b"incomplete")
-        raise RuntimeError("serialization failed")
+    real_builder = pendulum_discretized.setup_transition_probabilities_for_state
 
-    monkeypatch.setattr(pendulum_discretized.pickle, "dump", fail_during_serialization)
+    def build_with_invalid_reward(args):
+        state, actions = real_builder(args)
+        if state == 1:
+            probability, destination, _, terminated = actions[0][0]
+            actions[0][0] = (probability, destination, float("nan"), terminated)
+        return state, actions
 
-    with pytest.raises(RuntimeError, match="serialization failed"):
+    monkeypatch.setattr(
+        pendulum_discretized,
+        "setup_transition_probabilities_for_state",
+        build_with_invalid_reward,
+    )
+
+    with pytest.raises(RuntimeError, match="Pendulum transition model was invalid"):
         DiscretizedPendulum(3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3)
 
     assert list(tmp_path.iterdir()) == []
