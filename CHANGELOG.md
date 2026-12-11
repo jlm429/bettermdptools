@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Replace the CartPole discretization and transition model with a fixed
+  interval grid. This breaks compatibility with legacy constructor
+  arguments, transforming wrappers such as `TransformReward`, and saved
+  tables. See [Migrating existing CartPole code](docs/api/experiments_api.md#migrating-existing-cartpole-code).
+
 ### Security
 
 - Pendulum now uses a bounded, validated binary transition cache. After upgrading,

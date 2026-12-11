@@ -1,286 +1,173 @@
-"""Discretized CartPole transition model with adaptive angle binning."""
+"""Interval transition model for Gymnasium CartPole."""
 
+from dataclasses import dataclass, fields
+from itertools import product
+from math import prod
+
+import gymnasium as gym
 import numpy as np
+from gymnasium.envs.classic_control.cartpole import CartPoleEnv
+
+_SHAPE = (3, 3, 12, 3)
+_VELOCITY_BOUNDS = (3.0, 1.5)
+_ORDER = 3
+
+
+@dataclass(frozen=True)
+class _CartPolePhysics:
+    """Snapshot the quantities and reward mode used by Gymnasium's step."""
+
+    gravity: float
+    total_mass: float
+    masspole: float
+    length: float
+    polemass_length: float
+    force_mag: float
+    tau: float
+    kinematics_integrator: str
+    x_threshold: float
+    theta_threshold_radians: float
+    _sutton_barto_reward: bool
+
+    @classmethod
+    def from_env(cls, env):
+        # These wrappers preserve CartPole's observation, action, and reward
+        # semantics. TimeLimit adds truncation outside the modeled dynamics.
+        supported_wrappers = (
+            gym.wrappers.HumanRendering,
+            gym.wrappers.TimeLimit,
+            gym.wrappers.OrderEnforcing,
+            gym.wrappers.PassiveEnvChecker,
+            gym.wrappers.RecordEpisodeStatistics,
+            gym.wrappers.RecordVideo,
+            gym.wrappers.RenderCollection,
+        )
+        while type(env) in supported_wrappers:
+            env = env.env
+        if type(env) is not CartPoleEnv:
+            raise TypeError(
+                "CartPole model requires Gymnasium CartPoleEnv with supported wrappers"
+            )
+        return cls(**{field.name: getattr(env, field.name) for field in fields(cls)})
+
+    def __post_init__(self):
+        numeric = (
+            self.gravity,
+            self.total_mass,
+            self.masspole,
+            self.length,
+            self.polemass_length,
+            self.force_mag,
+            self.tau,
+            self.x_threshold,
+            self.theta_threshold_radians,
+        )
+        if not all(np.isfinite(numeric)):
+            raise ValueError("CartPole model requires finite physics parameters")
+        if min(self.x_threshold, self.theta_threshold_radians) <= 0:
+            raise ValueError("CartPole model requires positive termination thresholds")
+        if self.total_mass == 0:
+            raise ValueError("CartPole model requires nonzero total mass")
+
+    def step(self, observations, action):
+        x, velocity, angle, angular_velocity = np.moveaxis(observations, -1, 0)
+        force = self.force_mag if action == 1 else -self.force_mag
+        sine, cosine = np.sin(angle), np.cos(angle)
+        temp = (
+            force + self.polemass_length * np.square(angular_velocity) * sine
+        ) / self.total_mass
+        angular_divisor = self.length * (
+            4 / 3 - self.masspole * np.square(cosine) / self.total_mass
+        )
+        if np.any(angular_divisor == 0) or not np.all(np.isfinite(angular_divisor)):
+            raise ValueError("CartPole model requires finite, nonzero angular divisors")
+        angle_acceleration = (self.gravity * sine - cosine * temp) / angular_divisor
+        acceleration = temp - (
+            self.polemass_length * angle_acceleration * cosine / self.total_mass
+        )
+        next_velocity = velocity + self.tau * acceleration
+        next_angular_velocity = angular_velocity + self.tau * angle_acceleration
+        if self.kinematics_integrator != "euler":
+            velocity, angular_velocity = next_velocity, next_angular_velocity
+        next_x = x + self.tau * velocity
+        next_angle = angle + self.tau * angular_velocity
+        terminated = (np.abs(next_x) > self.x_threshold) | (
+            np.abs(next_angle) > self.theta_threshold_radians
+        )
+        successor = np.stack(
+            (next_x, next_velocity, next_angle, next_angular_velocity), axis=-1
+        )
+        return successor, terminated
 
 
 class DiscretizedCartPole:
-    """Build a deterministic tabular approximation of CartPole dynamics."""
+    """Build a tabular model from a supplied Gymnasium CartPole.
 
-    def __init__(
-        self,
-        position_bins,
-        velocity_bins,
-        angular_velocity_bins,
-        threshold_bins,
-        angular_center_resolution,
-        angular_outer_resolution,
-        sutton_barto_reward=False,
-    ):
-        """
-        Initializes the DiscretizedCartPole model.
+    Use `n_states` for the state count and `P` for the transitions.
+    See the [CartPole reference](https://github.com/jlm429/bettermdptools/blob/master/docs/api/experiments_api.md#cartpole)
+    for the grid, transition rules, supported environments, and migration guide.
+    """
 
-        Parameters:
-        - position_bins (int): Number of discrete bins for the cart's position.
-        - velocity_bins (int): Number of discrete bins for the cart's velocity.
-        - angular_velocity_bins (int): Number of angular velocity bins.
-        - threshold_bins (float): Step size for binned physics calculations.
-        - angular_center_resolution (float): Angle resolution near zero.
-        - angular_outer_resolution (float): Angle resolution away from zero.
-        - sutton_barto_reward (bool): Whether to use Sutton and Barto rewards.
-
-        Attributes:
-        - state_space (int): Total number of discrete states in the environment.
-        - P (dict): Transition matrix whose entries contain probability, next
-          state, reward, and termination status.
-        - transform_obs (lambda): Converts observations to state indices.
-        """
-        self.position_bins = position_bins
-        self.velocity_bins = velocity_bins
-        self.angular_velocity_bins = angular_velocity_bins
-        self.threshold_bins = threshold_bins
-        self.action_space = 2  # Left or Right
-        self.sutton_barto_reward = sutton_barto_reward
-
-        # Define the range for each variable
-        self.position_range = (-2.4, 2.4)
-        self.velocity_range = (-3, 3)
-        self.angle_range = (-12 * np.pi / 180, 12 * np.pi / 180)
-        self.angular_velocity_range = (-1.5, 1.5)
-        self.angular_center_resolution = angular_center_resolution
-        self.angular_outer_resolution = angular_outer_resolution
-
-        # Use adaptive binning for the pole angle
-        self.angle_bins = self.adaptive_angle_bins(
-            self.angle_range,
-            self.angular_center_resolution,
-            self.angular_outer_resolution,
-        )  # Adjust these values as needed
-
-        self.state_space = np.prod(
-            [
-                self.position_bins,
-                self.velocity_bins,
-                len(self.angle_bins),
-                self.angular_velocity_bins,
-            ]
+    def __init__(self, env: gym.Env):
+        physics = _CartPolePhysics.from_env(env)
+        self.n_states = prod(_SHAPE)
+        limits = (
+            physics.x_threshold,
+            _VELOCITY_BOUNDS[0],
+            physics.theta_threshold_radians,
+            _VELOCITY_BOUNDS[1],
         )
-        self.P = {
-            state: {action: [] for action in range(self.action_space)}
-            for state in range(self.state_space)
-        }
-        self.setup_transition_probabilities()
-        self.n_states = (
-            len(self.angle_bins)
-            * self.velocity_bins
-            * self.position_bins
-            * self.angular_velocity_bins
+        self._edges = tuple(
+            np.linspace(-limit, limit, count + 1)
+            for limit, count in zip(limits, _SHAPE)
         )
-        """
-        Explanation of transform_obs lambda:
-        This function determines which bins contain CartPole observations,
-        and then convert bin coordinates into a single index.  This makes it possible
-        to use tabular learning and planning with continuous state spaces.
-        
-        Parameters:
-        - obs (list): Position, velocity, angle, and angular velocity.
+        for axis in self._edges:
+            axis.setflags(write=False)
+        self.P = self._build(physics)
 
-        Returns:
-        - int: A single integer representing the discretized state index.
+    def transform_obs(self, observation):
+        """Encode one CartPole observation as a C-order state index.
+
+        Supply the four CartPole coordinates in a single vector.
         """
-        self.transform_obs = lambda obs: (
-            np.ravel_multi_index(
-                (
-                    np.clip(
-                        np.digitize(
-                            obs[0],
-                            np.linspace(*self.position_range, self.position_bins),
-                        )
-                        - 1,
-                        0,
-                        self.position_bins - 1,
-                    ),
-                    np.clip(
-                        np.digitize(
-                            obs[1],
-                            np.linspace(*self.velocity_range, self.velocity_bins),
-                        )
-                        - 1,
-                        0,
-                        self.velocity_bins - 1,
-                    ),
-                    np.clip(
-                        np.digitize(obs[2], self.angle_bins) - 1,
-                        0,
-                        len(self.angle_bins) - 1,
-                    ),
-                    # Use adaptive angle bins
-                    np.clip(
-                        np.digitize(
-                            obs[3],
-                            np.linspace(
-                                *self.angular_velocity_range, self.angular_velocity_bins
-                            ),
-                        )
-                        - 1,
-                        0,
-                        self.angular_velocity_bins - 1,
-                    ),
-                ),
-                (
-                    self.position_bins,
-                    self.velocity_bins,
-                    len(self.angle_bins),
-                    self.angular_velocity_bins,
-                ),
+        observation = np.asarray(observation)
+        if observation.shape != (len(_SHAPE),):
+            raise ValueError(
+                "Expected a single CartPole observation with four coordinates"
             )
+        return self._encode(observation)
+
+    def _encode(self, observations):
+        indices = tuple(
+            np.searchsorted(axis[1:-1], observations[..., i], side="right")
+            for i, axis in enumerate(self._edges)
         )
+        return np.ravel_multi_index(indices, _SHAPE)
 
-    def adaptive_angle_bins(self, angle_range, center_resolution, outer_resolution):
-        """
-        Generate adaptive angle bins with finer resolution near the center.
-
-        Parameters:
-        - angle_range (tuple): The minimum and maximum angles in radians.
-        - center_resolution (float): Bin width near zero angle for higher resolution.
-        - outer_resolution (float): Bin width away from zero for lower resolution.
-
-        Returns:
-        - np.array: An array of bin edges with adaptive spacing.
-        """
-        min_angle, max_angle = angle_range
-        # Generate finer bins around zero
-        center_bins = np.arange(
-            -center_resolution, center_resolution + 1e-6, center_resolution / 10
-        )
-        # Generate sparser bins outside the center region
-        left_bins = np.linspace(
-            min_angle,
-            -center_resolution,
-            num=int((-center_resolution - min_angle) / outer_resolution) + 1,
-            endpoint=False,
-        )
-        right_bins = np.linspace(
-            center_resolution,
-            max_angle,
-            num=np.max(
-                [int((max_angle - center_resolution) / outer_resolution) + 1, 2]
-            ),
-            endpoint=True,
-        )[1:]
-        return np.unique(np.concatenate([left_bins, center_bins, right_bins]))
-
-    def setup_transition_probabilities(self):
-        """
-        Iterate through all states and actions and record their deterministic
-        transitions, rewards, and termination status.
-        """
-        for state in range(self.state_space):
-            position, velocity, angle, angular_velocity = self.index_to_state(state)
-            for action in range(self.action_space):
-                next_state, reward, done = self.compute_next_state(
-                    position, velocity, angle, angular_velocity, action
-                )
-                self.P[state][action].append((1, next_state, reward, done))
-
-    def index_to_state(self, index):
-        """
-        Converts a single index into a multidimensional state representation.
-
-        Parameters:
-        - index (int): The flat index representing the state.
-
-        Returns:
-        - list: Position, velocity, angle, and angular velocity bin indices.
-        """
-        totals = [
-            self.position_bins,
-            self.velocity_bins,
-            len(self.angle_bins),
-            self.angular_velocity_bins,
-        ]
-        multipliers = np.cumprod([1] + totals[::-1])[:-1][::-1]
-        components = [int((index // multipliers[i]) % totals[i]) for i in range(4)]
-        return components
-
-    def compute_next_state(
-        self, position_idx, velocity_idx, angle_idx, angular_velocity_idx, action
-    ):
-        """
-        Compute the next state from state indices and an action using simplified
-        physics.
-
-        Parameters:
-        - position_idx (int): Current index of the cart's position.
-        - velocity_idx (int): Current index of the cart's velocity.
-        - angle_idx (int): Current index of the pole's angle.
-        - angular_velocity_idx (int): Current index of the pole's angular velocity.
-        - action (int): Action taken (0 for left, 1 for right).
-
-        Returns:
-        - tuple: Next state index, reward, and episode termination flag.
-        """
-        position = np.linspace(*self.position_range, self.position_bins)[position_idx]
-        velocity = np.linspace(*self.velocity_range, self.velocity_bins)[velocity_idx]
-        angle = self.angle_bins[angle_idx]
-        angular_velocity = np.linspace(
-            *self.angular_velocity_range, self.angular_velocity_bins
-        )[angular_velocity_idx]
-
-        # Simulate physics here (simplified)
-        thresh = self.threshold_bins
-        force = 10 if action == 1 else -10
-        new_velocity = velocity + (force + np.sin(angle) * -10.0) * thresh
-        new_position = position + new_velocity * thresh
-        new_angular_velocity = angular_velocity + (3.0 * np.sin(angle) - force) * thresh
-        new_angle = angle + new_angular_velocity * thresh
-
-        new_position_idx = np.clip(
-            np.digitize(
-                new_position, np.linspace(*self.position_range, self.position_bins)
-            )
-            - 1,
-            0,
-            self.position_bins - 1,
-        )
-        new_velocity_idx = np.clip(
-            np.digitize(
-                new_velocity, np.linspace(*self.velocity_range, self.velocity_bins)
-            )
-            - 1,
-            0,
-            self.velocity_bins - 1,
-        )
-        new_angle_idx = np.clip(
-            np.digitize(new_angle, self.angle_bins) - 1, 0, len(self.angle_bins) - 1
-        )
-        new_angular_velocity_idx = np.clip(
-            np.digitize(
-                new_angular_velocity,
-                np.linspace(*self.angular_velocity_range, self.angular_velocity_bins),
-            )
-            - 1,
-            0,
-            self.angular_velocity_bins - 1,
-        )
-
-        new_state_idx = np.ravel_multi_index(
-            (
-                new_position_idx,
-                new_velocity_idx,
-                new_angle_idx,
-                new_angular_velocity_idx,
-            ),
-            (
-                self.position_bins,
-                self.velocity_bins,
-                len(self.angle_bins),
-                self.angular_velocity_bins,
-            ),
-        )
-
-        done = bool(np.abs(new_angle) > 12 * np.pi / 180 or np.abs(new_position) > 2.4)
-        reward = -1.0 if self.sutton_barto_reward and done else 0.0
-        if not self.sutton_barto_reward:
-            reward = 1.0
-
-        return new_state_idx, reward, done
+    def _build(self, physics):
+        cells = tuple(np.indices(_SHAPE).reshape(len(_SHAPE), -1))
+        lower = np.column_stack([axis[i] for axis, i in zip(self._edges, cells)])
+        upper = np.column_stack([axis[i + 1] for axis, i in zip(self._edges, cells)])
+        nodes, weights = np.polynomial.legendre.leggauss(_ORDER)
+        node_indices = np.array(list(product(range(_ORDER), repeat=len(_SHAPE))))
+        fractions = (nodes[node_indices] + 1) / 2
+        weights = np.prod(weights[node_indices] / 2, axis=1)
+        points = lower[:, None, :] + (upper - lower)[:, None, :] * fractions
+        model = {state: {} for state in range(self.n_states)}
+        for action in (0, 1):
+            successor, terminated = physics.step(points, action)
+            # Gymnasium tests termination at float64, then emits float32.
+            indices = self._encode(successor.astype(np.float32))
+            for state, row in enumerate(2 * indices + terminated):
+                outcomes, inverse = np.unique(row, return_inverse=True)
+                probabilities = np.bincount(inverse, weights=weights)
+                probabilities /= probabilities.sum()
+                transitions = []
+                for outcome, probability in zip(outcomes, probabilities):
+                    next_state, done = divmod(int(outcome), 2)
+                    reward = -float(done) if physics._sutton_barto_reward else 1.0
+                    transitions.append(
+                        (float(probability), next_state, reward, bool(done))
+                    )
+                model[state][action] = transitions
+        return model

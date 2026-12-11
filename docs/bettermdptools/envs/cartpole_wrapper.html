@@ -105,73 +105,34 @@ BSD 3-Clause License</p>
 </span><span id="L-28"><a href="#L-28"><span class="linenos">28</span></a>
 </span><span id="L-29"><a href="#L-29"><span class="linenos">29</span></a>
 </span><span id="L-30"><a href="#L-30"><span class="linenos">30</span></a><span class="k">class</span><span class="w"> </span><span class="nc">CartpoleWrapper</span><span class="p">(</span><span class="n">gym</span><span class="o">.</span><span class="n">Wrapper</span><span class="p">):</span>
-</span><span id="L-31"><a href="#L-31"><span class="linenos">31</span></a><span class="w">    </span><span class="sd">"""Expose discretized CartPole observations and a tabular model."""</span>
+</span><span id="L-31"><a href="#L-31"><span class="linenos">31</span></a><span class="w">    </span><span class="sd">"""Expose discrete CartPole observations and a tabular transition model.</span>
 </span><span id="L-32"><a href="#L-32"><span class="linenos">32</span></a>
-</span><span id="L-33"><a href="#L-33"><span class="linenos">33</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-</span><span id="L-34"><a href="#L-34"><span class="linenos">34</span></a>        <span class="bp">self</span><span class="p">,</span>
-</span><span id="L-35"><a href="#L-35"><span class="linenos">35</span></a>        <span class="n">env</span><span class="p">,</span>
-</span><span id="L-36"><a href="#L-36"><span class="linenos">36</span></a>        <span class="n">position_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="L-37"><a href="#L-37"><span class="linenos">37</span></a>        <span class="n">velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="L-38"><a href="#L-38"><span class="linenos">38</span></a>        <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="L-39"><a href="#L-39"><span class="linenos">39</span></a>        <span class="n">threshold_bins</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="L-40"><a href="#L-40"><span class="linenos">40</span></a>        <span class="n">angular_center_resolution</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-</span><span id="L-41"><a href="#L-41"><span class="linenos">41</span></a>        <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="L-42"><a href="#L-42"><span class="linenos">42</span></a>    <span class="p">):</span>
-</span><span id="L-43"><a href="#L-43"><span class="linenos">43</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="L-44"><a href="#L-44"><span class="linenos">44</span></a><span class="sd">        Modify the observation space and create transition and reward matrix P.</span>
+</span><span id="L-33"><a href="#L-33"><span class="linenos">33</span></a><span class="sd">    See `DiscretizedCartPole` for supported environments and model geometry.</span>
+</span><span id="L-34"><a href="#L-34"><span class="linenos">34</span></a><span class="sd">    The wrapped environment supplies rewards and both episode flags at runtime.</span>
+</span><span id="L-35"><a href="#L-35"><span class="linenos">35</span></a><span class="sd">    """</span>
+</span><span id="L-36"><a href="#L-36"><span class="linenos">36</span></a>
+</span><span id="L-37"><a href="#L-37"><span class="linenos">37</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">env</span><span class="p">:</span> <span class="n">gym</span><span class="o">.</span><span class="n">Env</span><span class="p">):</span>
+</span><span id="L-38"><a href="#L-38"><span class="linenos">38</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</span><span id="L-39"><a href="#L-39"><span class="linenos">39</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
+</span><span id="L-40"><a href="#L-40"><span class="linenos">40</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
+</span><span id="L-41"><a href="#L-41"><span class="linenos">41</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
+</span><span id="L-42"><a href="#L-42"><span class="linenos">42</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
+</span><span id="L-43"><a href="#L-43"><span class="linenos">43</span></a>        <span class="p">)</span>
+</span><span id="L-44"><a href="#L-44"><span class="linenos">44</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
 </span><span id="L-45"><a href="#L-45"><span class="linenos">45</span></a>
-</span><span id="L-46"><a href="#L-46"><span class="linenos">46</span></a><span class="sd">        Parameters</span>
-</span><span id="L-47"><a href="#L-47"><span class="linenos">47</span></a><span class="sd">        ----------</span>
-</span><span id="L-48"><a href="#L-48"><span class="linenos">48</span></a><span class="sd">        env : gymnasium.Env</span>
-</span><span id="L-49"><a href="#L-49"><span class="linenos">49</span></a><span class="sd">            Base environment.</span>
-</span><span id="L-50"><a href="#L-50"><span class="linenos">50</span></a><span class="sd">        position_bins : int, optional</span>
-</span><span id="L-51"><a href="#L-51"><span class="linenos">51</span></a><span class="sd">            Number of discrete bins for the cart's position.</span>
-</span><span id="L-52"><a href="#L-52"><span class="linenos">52</span></a><span class="sd">        velocity_bins : int, optional</span>
-</span><span id="L-53"><a href="#L-53"><span class="linenos">53</span></a><span class="sd">            Number of discrete bins for the cart's velocity.</span>
-</span><span id="L-54"><a href="#L-54"><span class="linenos">54</span></a><span class="sd">        angular_velocity_bins : int, optional</span>
-</span><span id="L-55"><a href="#L-55"><span class="linenos">55</span></a><span class="sd">            Number of discrete bins for the pole's angular velocity.</span>
-</span><span id="L-56"><a href="#L-56"><span class="linenos">56</span></a><span class="sd">        threshold_bins : float, optional</span>
-</span><span id="L-57"><a href="#L-57"><span class="linenos">57</span></a><span class="sd">            Step size for binned physics calculations.</span>
-</span><span id="L-58"><a href="#L-58"><span class="linenos">58</span></a><span class="sd">        angular_center_resolution : float, optional</span>
-</span><span id="L-59"><a href="#L-59"><span class="linenos">59</span></a><span class="sd">            The resolution of angle bins near the center (around zero).</span>
-</span><span id="L-60"><a href="#L-60"><span class="linenos">60</span></a><span class="sd">        angular_outer_resolution : float, optional</span>
-</span><span id="L-61"><a href="#L-61"><span class="linenos">61</span></a><span class="sd">            The resolution of angle bins away from the center.</span>
-</span><span id="L-62"><a href="#L-62"><span class="linenos">62</span></a><span class="sd">        """</span>
-</span><span id="L-63"><a href="#L-63"><span class="linenos">63</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span>
-</span><span id="L-64"><a href="#L-64"><span class="linenos">64</span></a>            <span class="n">position_bins</span><span class="o">=</span><span class="n">position_bins</span><span class="p">,</span>
-</span><span id="L-65"><a href="#L-65"><span class="linenos">65</span></a>            <span class="n">velocity_bins</span><span class="o">=</span><span class="n">velocity_bins</span><span class="p">,</span>
-</span><span id="L-66"><a href="#L-66"><span class="linenos">66</span></a>            <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="n">angular_velocity_bins</span><span class="p">,</span>
-</span><span id="L-67"><a href="#L-67"><span class="linenos">67</span></a>            <span class="n">threshold_bins</span><span class="o">=</span><span class="n">threshold_bins</span><span class="p">,</span>
-</span><span id="L-68"><a href="#L-68"><span class="linenos">68</span></a>            <span class="n">angular_center_resolution</span><span class="o">=</span><span class="n">angular_center_resolution</span><span class="p">,</span>
-</span><span id="L-69"><a href="#L-69"><span class="linenos">69</span></a>            <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="n">angular_outer_resolution</span><span class="p">,</span>
-</span><span id="L-70"><a href="#L-70"><span class="linenos">70</span></a>            <span class="n">sutton_barto_reward</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">unwrapped</span><span class="p">,</span> <span class="s2">"_sutton_barto_reward"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
-</span><span id="L-71"><a href="#L-71"><span class="linenos">71</span></a>        <span class="p">)</span>
-</span><span id="L-72"><a href="#L-72"><span class="linenos">72</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
-</span><span id="L-73"><a href="#L-73"><span class="linenos">73</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
-</span><span id="L-74"><a href="#L-74"><span class="linenos">74</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
-</span><span id="L-75"><a href="#L-75"><span class="linenos">75</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
-</span><span id="L-76"><a href="#L-76"><span class="linenos">76</span></a>        <span class="p">)</span>
-</span><span id="L-77"><a href="#L-77"><span class="linenos">77</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
-</span><span id="L-78"><a href="#L-78"><span class="linenos">78</span></a>
-</span><span id="L-79"><a href="#L-79"><span class="linenos">79</span></a>    <span class="nd">@property</span>
-</span><span id="L-80"><a href="#L-80"><span class="linenos">80</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="L-81"><a href="#L-81"><span class="linenos">81</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="L-82"><a href="#L-82"><span class="linenos">82</span></a><span class="sd">        Returns</span>
-</span><span id="L-83"><a href="#L-83"><span class="linenos">83</span></a><span class="sd">        -------</span>
-</span><span id="L-84"><a href="#L-84"><span class="linenos">84</span></a><span class="sd">        dict</span>
-</span><span id="L-85"><a href="#L-85"><span class="linenos">85</span></a><span class="sd">            Transition/reward matrix.</span>
-</span><span id="L-86"><a href="#L-86"><span class="linenos">86</span></a><span class="sd">        """</span>
-</span><span id="L-87"><a href="#L-87"><span class="linenos">87</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
-</span><span id="L-88"><a href="#L-88"><span class="linenos">88</span></a>
-</span><span id="L-89"><a href="#L-89"><span class="linenos">89</span></a>    <span class="nd">@property</span>
-</span><span id="L-90"><a href="#L-90"><span class="linenos">90</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="L-91"><a href="#L-91"><span class="linenos">91</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="L-92"><a href="#L-92"><span class="linenos">92</span></a><span class="sd">        Returns</span>
-</span><span id="L-93"><a href="#L-93"><span class="linenos">93</span></a><span class="sd">        -------</span>
-</span><span id="L-94"><a href="#L-94"><span class="linenos">94</span></a><span class="sd">        lambda</span>
-</span><span id="L-95"><a href="#L-95"><span class="linenos">95</span></a><span class="sd">            Function that converts the observation.</span>
-</span><span id="L-96"><a href="#L-96"><span class="linenos">96</span></a><span class="sd">        """</span>
-</span><span id="L-97"><a href="#L-97"><span class="linenos">97</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
+</span><span id="L-46"><a href="#L-46"><span class="linenos">46</span></a>    <span class="nd">@property</span>
+</span><span id="L-47"><a href="#L-47"><span class="linenos">47</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-48"><a href="#L-48"><span class="linenos">48</span></a><span class="w">        </span><span class="sd">"""Transitions keyed by state then action.</span>
+</span><span id="L-49"><a href="#L-49"><span class="linenos">49</span></a>
+</span><span id="L-50"><a href="#L-50"><span class="linenos">50</span></a><span class="sd">        Each entry is a list of (probability, next state, reward, terminated)</span>
+</span><span id="L-51"><a href="#L-51"><span class="linenos">51</span></a><span class="sd">        tuples. The termination flag covers physical failure.</span>
+</span><span id="L-52"><a href="#L-52"><span class="linenos">52</span></a><span class="sd">        """</span>
+</span><span id="L-53"><a href="#L-53"><span class="linenos">53</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
+</span><span id="L-54"><a href="#L-54"><span class="linenos">54</span></a>
+</span><span id="L-55"><a href="#L-55"><span class="linenos">55</span></a>    <span class="nd">@property</span>
+</span><span id="L-56"><a href="#L-56"><span class="linenos">56</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-57"><a href="#L-57"><span class="linenos">57</span></a><span class="w">        </span><span class="sd">"""Encode one raw CartPole observation using the model's grid."""</span>
+</span><span id="L-58"><a href="#L-58"><span class="linenos">58</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
 </span></pre></div>
 
 
@@ -224,77 +185,41 @@ BSD 3-Clause License</p>
     </div>
     <a class="headerlink" href="#CartpoleWrapper"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper-31"><a href="#CartpoleWrapper-31"><span class="linenos">31</span></a><span class="k">class</span><span class="w"> </span><span class="nc">CartpoleWrapper</span><span class="p">(</span><span class="n">gym</span><span class="o">.</span><span class="n">Wrapper</span><span class="p">):</span>
-</span><span id="CartpoleWrapper-32"><a href="#CartpoleWrapper-32"><span class="linenos">32</span></a><span class="w">    </span><span class="sd">"""Expose discretized CartPole observations and a tabular model."""</span>
+</span><span id="CartpoleWrapper-32"><a href="#CartpoleWrapper-32"><span class="linenos">32</span></a><span class="w">    </span><span class="sd">"""Expose discrete CartPole observations and a tabular transition model.</span>
 </span><span id="CartpoleWrapper-33"><a href="#CartpoleWrapper-33"><span class="linenos">33</span></a>
-</span><span id="CartpoleWrapper-34"><a href="#CartpoleWrapper-34"><span class="linenos">34</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-</span><span id="CartpoleWrapper-35"><a href="#CartpoleWrapper-35"><span class="linenos">35</span></a>        <span class="bp">self</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-36"><a href="#CartpoleWrapper-36"><span class="linenos">36</span></a>        <span class="n">env</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-37"><a href="#CartpoleWrapper-37"><span class="linenos">37</span></a>        <span class="n">position_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-38"><a href="#CartpoleWrapper-38"><span class="linenos">38</span></a>        <span class="n">velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-39"><a href="#CartpoleWrapper-39"><span class="linenos">39</span></a>        <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-40"><a href="#CartpoleWrapper-40"><span class="linenos">40</span></a>        <span class="n">threshold_bins</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-41"><a href="#CartpoleWrapper-41"><span class="linenos">41</span></a>        <span class="n">angular_center_resolution</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-42"><a href="#CartpoleWrapper-42"><span class="linenos">42</span></a>        <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-43"><a href="#CartpoleWrapper-43"><span class="linenos">43</span></a>    <span class="p">):</span>
-</span><span id="CartpoleWrapper-44"><a href="#CartpoleWrapper-44"><span class="linenos">44</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper-45"><a href="#CartpoleWrapper-45"><span class="linenos">45</span></a><span class="sd">        Modify the observation space and create transition and reward matrix P.</span>
+</span><span id="CartpoleWrapper-34"><a href="#CartpoleWrapper-34"><span class="linenos">34</span></a><span class="sd">    See `DiscretizedCartPole` for supported environments and model geometry.</span>
+</span><span id="CartpoleWrapper-35"><a href="#CartpoleWrapper-35"><span class="linenos">35</span></a><span class="sd">    The wrapped environment supplies rewards and both episode flags at runtime.</span>
+</span><span id="CartpoleWrapper-36"><a href="#CartpoleWrapper-36"><span class="linenos">36</span></a><span class="sd">    """</span>
+</span><span id="CartpoleWrapper-37"><a href="#CartpoleWrapper-37"><span class="linenos">37</span></a>
+</span><span id="CartpoleWrapper-38"><a href="#CartpoleWrapper-38"><span class="linenos">38</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">env</span><span class="p">:</span> <span class="n">gym</span><span class="o">.</span><span class="n">Env</span><span class="p">):</span>
+</span><span id="CartpoleWrapper-39"><a href="#CartpoleWrapper-39"><span class="linenos">39</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</span><span id="CartpoleWrapper-40"><a href="#CartpoleWrapper-40"><span class="linenos">40</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
+</span><span id="CartpoleWrapper-41"><a href="#CartpoleWrapper-41"><span class="linenos">41</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
+</span><span id="CartpoleWrapper-42"><a href="#CartpoleWrapper-42"><span class="linenos">42</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
+</span><span id="CartpoleWrapper-43"><a href="#CartpoleWrapper-43"><span class="linenos">43</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
+</span><span id="CartpoleWrapper-44"><a href="#CartpoleWrapper-44"><span class="linenos">44</span></a>        <span class="p">)</span>
+</span><span id="CartpoleWrapper-45"><a href="#CartpoleWrapper-45"><span class="linenos">45</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
 </span><span id="CartpoleWrapper-46"><a href="#CartpoleWrapper-46"><span class="linenos">46</span></a>
-</span><span id="CartpoleWrapper-47"><a href="#CartpoleWrapper-47"><span class="linenos">47</span></a><span class="sd">        Parameters</span>
-</span><span id="CartpoleWrapper-48"><a href="#CartpoleWrapper-48"><span class="linenos">48</span></a><span class="sd">        ----------</span>
-</span><span id="CartpoleWrapper-49"><a href="#CartpoleWrapper-49"><span class="linenos">49</span></a><span class="sd">        env : gymnasium.Env</span>
-</span><span id="CartpoleWrapper-50"><a href="#CartpoleWrapper-50"><span class="linenos">50</span></a><span class="sd">            Base environment.</span>
-</span><span id="CartpoleWrapper-51"><a href="#CartpoleWrapper-51"><span class="linenos">51</span></a><span class="sd">        position_bins : int, optional</span>
-</span><span id="CartpoleWrapper-52"><a href="#CartpoleWrapper-52"><span class="linenos">52</span></a><span class="sd">            Number of discrete bins for the cart's position.</span>
-</span><span id="CartpoleWrapper-53"><a href="#CartpoleWrapper-53"><span class="linenos">53</span></a><span class="sd">        velocity_bins : int, optional</span>
-</span><span id="CartpoleWrapper-54"><a href="#CartpoleWrapper-54"><span class="linenos">54</span></a><span class="sd">            Number of discrete bins for the cart's velocity.</span>
-</span><span id="CartpoleWrapper-55"><a href="#CartpoleWrapper-55"><span class="linenos">55</span></a><span class="sd">        angular_velocity_bins : int, optional</span>
-</span><span id="CartpoleWrapper-56"><a href="#CartpoleWrapper-56"><span class="linenos">56</span></a><span class="sd">            Number of discrete bins for the pole's angular velocity.</span>
-</span><span id="CartpoleWrapper-57"><a href="#CartpoleWrapper-57"><span class="linenos">57</span></a><span class="sd">        threshold_bins : float, optional</span>
-</span><span id="CartpoleWrapper-58"><a href="#CartpoleWrapper-58"><span class="linenos">58</span></a><span class="sd">            Step size for binned physics calculations.</span>
-</span><span id="CartpoleWrapper-59"><a href="#CartpoleWrapper-59"><span class="linenos">59</span></a><span class="sd">        angular_center_resolution : float, optional</span>
-</span><span id="CartpoleWrapper-60"><a href="#CartpoleWrapper-60"><span class="linenos">60</span></a><span class="sd">            The resolution of angle bins near the center (around zero).</span>
-</span><span id="CartpoleWrapper-61"><a href="#CartpoleWrapper-61"><span class="linenos">61</span></a><span class="sd">        angular_outer_resolution : float, optional</span>
-</span><span id="CartpoleWrapper-62"><a href="#CartpoleWrapper-62"><span class="linenos">62</span></a><span class="sd">            The resolution of angle bins away from the center.</span>
-</span><span id="CartpoleWrapper-63"><a href="#CartpoleWrapper-63"><span class="linenos">63</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper-64"><a href="#CartpoleWrapper-64"><span class="linenos">64</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span>
-</span><span id="CartpoleWrapper-65"><a href="#CartpoleWrapper-65"><span class="linenos">65</span></a>            <span class="n">position_bins</span><span class="o">=</span><span class="n">position_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-66"><a href="#CartpoleWrapper-66"><span class="linenos">66</span></a>            <span class="n">velocity_bins</span><span class="o">=</span><span class="n">velocity_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-67"><a href="#CartpoleWrapper-67"><span class="linenos">67</span></a>            <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="n">angular_velocity_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-68"><a href="#CartpoleWrapper-68"><span class="linenos">68</span></a>            <span class="n">threshold_bins</span><span class="o">=</span><span class="n">threshold_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-69"><a href="#CartpoleWrapper-69"><span class="linenos">69</span></a>            <span class="n">angular_center_resolution</span><span class="o">=</span><span class="n">angular_center_resolution</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-70"><a href="#CartpoleWrapper-70"><span class="linenos">70</span></a>            <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="n">angular_outer_resolution</span><span class="p">,</span>
-</span><span id="CartpoleWrapper-71"><a href="#CartpoleWrapper-71"><span class="linenos">71</span></a>            <span class="n">sutton_barto_reward</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">unwrapped</span><span class="p">,</span> <span class="s2">"_sutton_barto_reward"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
-</span><span id="CartpoleWrapper-72"><a href="#CartpoleWrapper-72"><span class="linenos">72</span></a>        <span class="p">)</span>
-</span><span id="CartpoleWrapper-73"><a href="#CartpoleWrapper-73"><span class="linenos">73</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
-</span><span id="CartpoleWrapper-74"><a href="#CartpoleWrapper-74"><span class="linenos">74</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
-</span><span id="CartpoleWrapper-75"><a href="#CartpoleWrapper-75"><span class="linenos">75</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
-</span><span id="CartpoleWrapper-76"><a href="#CartpoleWrapper-76"><span class="linenos">76</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
-</span><span id="CartpoleWrapper-77"><a href="#CartpoleWrapper-77"><span class="linenos">77</span></a>        <span class="p">)</span>
-</span><span id="CartpoleWrapper-78"><a href="#CartpoleWrapper-78"><span class="linenos">78</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
-</span><span id="CartpoleWrapper-79"><a href="#CartpoleWrapper-79"><span class="linenos">79</span></a>
-</span><span id="CartpoleWrapper-80"><a href="#CartpoleWrapper-80"><span class="linenos">80</span></a>    <span class="nd">@property</span>
-</span><span id="CartpoleWrapper-81"><a href="#CartpoleWrapper-81"><span class="linenos">81</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="CartpoleWrapper-82"><a href="#CartpoleWrapper-82"><span class="linenos">82</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper-83"><a href="#CartpoleWrapper-83"><span class="linenos">83</span></a><span class="sd">        Returns</span>
-</span><span id="CartpoleWrapper-84"><a href="#CartpoleWrapper-84"><span class="linenos">84</span></a><span class="sd">        -------</span>
-</span><span id="CartpoleWrapper-85"><a href="#CartpoleWrapper-85"><span class="linenos">85</span></a><span class="sd">        dict</span>
-</span><span id="CartpoleWrapper-86"><a href="#CartpoleWrapper-86"><span class="linenos">86</span></a><span class="sd">            Transition/reward matrix.</span>
-</span><span id="CartpoleWrapper-87"><a href="#CartpoleWrapper-87"><span class="linenos">87</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper-88"><a href="#CartpoleWrapper-88"><span class="linenos">88</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
-</span><span id="CartpoleWrapper-89"><a href="#CartpoleWrapper-89"><span class="linenos">89</span></a>
-</span><span id="CartpoleWrapper-90"><a href="#CartpoleWrapper-90"><span class="linenos">90</span></a>    <span class="nd">@property</span>
-</span><span id="CartpoleWrapper-91"><a href="#CartpoleWrapper-91"><span class="linenos">91</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="CartpoleWrapper-92"><a href="#CartpoleWrapper-92"><span class="linenos">92</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper-93"><a href="#CartpoleWrapper-93"><span class="linenos">93</span></a><span class="sd">        Returns</span>
-</span><span id="CartpoleWrapper-94"><a href="#CartpoleWrapper-94"><span class="linenos">94</span></a><span class="sd">        -------</span>
-</span><span id="CartpoleWrapper-95"><a href="#CartpoleWrapper-95"><span class="linenos">95</span></a><span class="sd">        lambda</span>
-</span><span id="CartpoleWrapper-96"><a href="#CartpoleWrapper-96"><span class="linenos">96</span></a><span class="sd">            Function that converts the observation.</span>
-</span><span id="CartpoleWrapper-97"><a href="#CartpoleWrapper-97"><span class="linenos">97</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper-98"><a href="#CartpoleWrapper-98"><span class="linenos">98</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
+</span><span id="CartpoleWrapper-47"><a href="#CartpoleWrapper-47"><span class="linenos">47</span></a>    <span class="nd">@property</span>
+</span><span id="CartpoleWrapper-48"><a href="#CartpoleWrapper-48"><span class="linenos">48</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="CartpoleWrapper-49"><a href="#CartpoleWrapper-49"><span class="linenos">49</span></a><span class="w">        </span><span class="sd">"""Transitions keyed by state then action.</span>
+</span><span id="CartpoleWrapper-50"><a href="#CartpoleWrapper-50"><span class="linenos">50</span></a>
+</span><span id="CartpoleWrapper-51"><a href="#CartpoleWrapper-51"><span class="linenos">51</span></a><span class="sd">        Each entry is a list of (probability, next state, reward, terminated)</span>
+</span><span id="CartpoleWrapper-52"><a href="#CartpoleWrapper-52"><span class="linenos">52</span></a><span class="sd">        tuples. The termination flag covers physical failure.</span>
+</span><span id="CartpoleWrapper-53"><a href="#CartpoleWrapper-53"><span class="linenos">53</span></a><span class="sd">        """</span>
+</span><span id="CartpoleWrapper-54"><a href="#CartpoleWrapper-54"><span class="linenos">54</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
+</span><span id="CartpoleWrapper-55"><a href="#CartpoleWrapper-55"><span class="linenos">55</span></a>
+</span><span id="CartpoleWrapper-56"><a href="#CartpoleWrapper-56"><span class="linenos">56</span></a>    <span class="nd">@property</span>
+</span><span id="CartpoleWrapper-57"><a href="#CartpoleWrapper-57"><span class="linenos">57</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="CartpoleWrapper-58"><a href="#CartpoleWrapper-58"><span class="linenos">58</span></a><span class="w">        </span><span class="sd">"""Encode one raw CartPole observation using the model's grid."""</span>
+</span><span id="CartpoleWrapper-59"><a href="#CartpoleWrapper-59"><span class="linenos">59</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
 </span></pre></div>
 
 
-            <div class="docstring"><p>Expose discretized CartPole observations and a tabular model.</p>
+            <div class="docstring"><p>Expose discrete CartPole observations and a tabular transition model.</p>
+
+<p>See <code>DiscretizedCartPole</code> for supported environments and model geometry.
+The wrapped environment supplies rewards and both episode flags at runtime.</p>
 </div>
 
 
@@ -302,78 +227,27 @@ BSD 3-Clause License</p>
                                         <input id="CartpoleWrapper.__init__-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
 <div class="attr function">
             
-        <span class="name">CartpoleWrapper</span><span class="signature pdoc-code multiline">(<span class="param">	<span class="n">env</span>,</span><span class="param">	<span class="n">position_bins</span><span class="o">=</span><span class="mi">10</span>,</span><span class="param">	<span class="n">velocity_bins</span><span class="o">=</span><span class="mi">10</span>,</span><span class="param">	<span class="n">angular_velocity_bins</span><span class="o">=</span><span class="mi">10</span>,</span><span class="param">	<span class="n">threshold_bins</span><span class="o">=</span><span class="mf">0.5</span>,</span><span class="param">	<span class="n">angular_center_resolution</span><span class="o">=</span><span class="mf">0.1</span>,</span><span class="param">	<span class="n">angular_outer_resolution</span><span class="o">=</span><span class="mf">0.5</span></span>)</span>
+        <span class="name">CartpoleWrapper</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">env</span><span class="p">:</span> <span class="n">gymnasium</span><span class="o">.</span><span class="n">core</span><span class="o">.</span><span class="n">Env</span></span>)</span>
 
                 <label class="view-source-button" for="CartpoleWrapper.__init__-view-source"><span>View Source</span></label>
 
     </div>
     <a class="headerlink" href="#CartpoleWrapper.__init__"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.__init__-34"><a href="#CartpoleWrapper.__init__-34"><span class="linenos">34</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
-</span><span id="CartpoleWrapper.__init__-35"><a href="#CartpoleWrapper.__init__-35"><span class="linenos">35</span></a>        <span class="bp">self</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-36"><a href="#CartpoleWrapper.__init__-36"><span class="linenos">36</span></a>        <span class="n">env</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-37"><a href="#CartpoleWrapper.__init__-37"><span class="linenos">37</span></a>        <span class="n">position_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-38"><a href="#CartpoleWrapper.__init__-38"><span class="linenos">38</span></a>        <span class="n">velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-39"><a href="#CartpoleWrapper.__init__-39"><span class="linenos">39</span></a>        <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-40"><a href="#CartpoleWrapper.__init__-40"><span class="linenos">40</span></a>        <span class="n">threshold_bins</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-41"><a href="#CartpoleWrapper.__init__-41"><span class="linenos">41</span></a>        <span class="n">angular_center_resolution</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-42"><a href="#CartpoleWrapper.__init__-42"><span class="linenos">42</span></a>        <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="mf">0.5</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-43"><a href="#CartpoleWrapper.__init__-43"><span class="linenos">43</span></a>    <span class="p">):</span>
-</span><span id="CartpoleWrapper.__init__-44"><a href="#CartpoleWrapper.__init__-44"><span class="linenos">44</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper.__init__-45"><a href="#CartpoleWrapper.__init__-45"><span class="linenos">45</span></a><span class="sd">        Modify the observation space and create transition and reward matrix P.</span>
-</span><span id="CartpoleWrapper.__init__-46"><a href="#CartpoleWrapper.__init__-46"><span class="linenos">46</span></a>
-</span><span id="CartpoleWrapper.__init__-47"><a href="#CartpoleWrapper.__init__-47"><span class="linenos">47</span></a><span class="sd">        Parameters</span>
-</span><span id="CartpoleWrapper.__init__-48"><a href="#CartpoleWrapper.__init__-48"><span class="linenos">48</span></a><span class="sd">        ----------</span>
-</span><span id="CartpoleWrapper.__init__-49"><a href="#CartpoleWrapper.__init__-49"><span class="linenos">49</span></a><span class="sd">        env : gymnasium.Env</span>
-</span><span id="CartpoleWrapper.__init__-50"><a href="#CartpoleWrapper.__init__-50"><span class="linenos">50</span></a><span class="sd">            Base environment.</span>
-</span><span id="CartpoleWrapper.__init__-51"><a href="#CartpoleWrapper.__init__-51"><span class="linenos">51</span></a><span class="sd">        position_bins : int, optional</span>
-</span><span id="CartpoleWrapper.__init__-52"><a href="#CartpoleWrapper.__init__-52"><span class="linenos">52</span></a><span class="sd">            Number of discrete bins for the cart's position.</span>
-</span><span id="CartpoleWrapper.__init__-53"><a href="#CartpoleWrapper.__init__-53"><span class="linenos">53</span></a><span class="sd">        velocity_bins : int, optional</span>
-</span><span id="CartpoleWrapper.__init__-54"><a href="#CartpoleWrapper.__init__-54"><span class="linenos">54</span></a><span class="sd">            Number of discrete bins for the cart's velocity.</span>
-</span><span id="CartpoleWrapper.__init__-55"><a href="#CartpoleWrapper.__init__-55"><span class="linenos">55</span></a><span class="sd">        angular_velocity_bins : int, optional</span>
-</span><span id="CartpoleWrapper.__init__-56"><a href="#CartpoleWrapper.__init__-56"><span class="linenos">56</span></a><span class="sd">            Number of discrete bins for the pole's angular velocity.</span>
-</span><span id="CartpoleWrapper.__init__-57"><a href="#CartpoleWrapper.__init__-57"><span class="linenos">57</span></a><span class="sd">        threshold_bins : float, optional</span>
-</span><span id="CartpoleWrapper.__init__-58"><a href="#CartpoleWrapper.__init__-58"><span class="linenos">58</span></a><span class="sd">            Step size for binned physics calculations.</span>
-</span><span id="CartpoleWrapper.__init__-59"><a href="#CartpoleWrapper.__init__-59"><span class="linenos">59</span></a><span class="sd">        angular_center_resolution : float, optional</span>
-</span><span id="CartpoleWrapper.__init__-60"><a href="#CartpoleWrapper.__init__-60"><span class="linenos">60</span></a><span class="sd">            The resolution of angle bins near the center (around zero).</span>
-</span><span id="CartpoleWrapper.__init__-61"><a href="#CartpoleWrapper.__init__-61"><span class="linenos">61</span></a><span class="sd">        angular_outer_resolution : float, optional</span>
-</span><span id="CartpoleWrapper.__init__-62"><a href="#CartpoleWrapper.__init__-62"><span class="linenos">62</span></a><span class="sd">            The resolution of angle bins away from the center.</span>
-</span><span id="CartpoleWrapper.__init__-63"><a href="#CartpoleWrapper.__init__-63"><span class="linenos">63</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper.__init__-64"><a href="#CartpoleWrapper.__init__-64"><span class="linenos">64</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span>
-</span><span id="CartpoleWrapper.__init__-65"><a href="#CartpoleWrapper.__init__-65"><span class="linenos">65</span></a>            <span class="n">position_bins</span><span class="o">=</span><span class="n">position_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-66"><a href="#CartpoleWrapper.__init__-66"><span class="linenos">66</span></a>            <span class="n">velocity_bins</span><span class="o">=</span><span class="n">velocity_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-67"><a href="#CartpoleWrapper.__init__-67"><span class="linenos">67</span></a>            <span class="n">angular_velocity_bins</span><span class="o">=</span><span class="n">angular_velocity_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-68"><a href="#CartpoleWrapper.__init__-68"><span class="linenos">68</span></a>            <span class="n">threshold_bins</span><span class="o">=</span><span class="n">threshold_bins</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-69"><a href="#CartpoleWrapper.__init__-69"><span class="linenos">69</span></a>            <span class="n">angular_center_resolution</span><span class="o">=</span><span class="n">angular_center_resolution</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-70"><a href="#CartpoleWrapper.__init__-70"><span class="linenos">70</span></a>            <span class="n">angular_outer_resolution</span><span class="o">=</span><span class="n">angular_outer_resolution</span><span class="p">,</span>
-</span><span id="CartpoleWrapper.__init__-71"><a href="#CartpoleWrapper.__init__-71"><span class="linenos">71</span></a>            <span class="n">sutton_barto_reward</span><span class="o">=</span><span class="nb">getattr</span><span class="p">(</span><span class="n">env</span><span class="o">.</span><span class="n">unwrapped</span><span class="p">,</span> <span class="s2">"_sutton_barto_reward"</span><span class="p">,</span> <span class="kc">False</span><span class="p">),</span>
-</span><span id="CartpoleWrapper.__init__-72"><a href="#CartpoleWrapper.__init__-72"><span class="linenos">72</span></a>        <span class="p">)</span>
-</span><span id="CartpoleWrapper.__init__-73"><a href="#CartpoleWrapper.__init__-73"><span class="linenos">73</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
-</span><span id="CartpoleWrapper.__init__-74"><a href="#CartpoleWrapper.__init__-74"><span class="linenos">74</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
-</span><span id="CartpoleWrapper.__init__-75"><a href="#CartpoleWrapper.__init__-75"><span class="linenos">75</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
-</span><span id="CartpoleWrapper.__init__-76"><a href="#CartpoleWrapper.__init__-76"><span class="linenos">76</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
-</span><span id="CartpoleWrapper.__init__-77"><a href="#CartpoleWrapper.__init__-77"><span class="linenos">77</span></a>        <span class="p">)</span>
-</span><span id="CartpoleWrapper.__init__-78"><a href="#CartpoleWrapper.__init__-78"><span class="linenos">78</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.__init__-38"><a href="#CartpoleWrapper.__init__-38"><span class="linenos">38</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">env</span><span class="p">:</span> <span class="n">gym</span><span class="o">.</span><span class="n">Env</span><span class="p">):</span>
+</span><span id="CartpoleWrapper.__init__-39"><a href="#CartpoleWrapper.__init__-39"><span class="linenos">39</span></a>        <span class="n">dpole</span> <span class="o">=</span> <span class="n">DiscretizedCartPole</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
+</span><span id="CartpoleWrapper.__init__-40"><a href="#CartpoleWrapper.__init__-40"><span class="linenos">40</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_P</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">P</span>
+</span><span id="CartpoleWrapper.__init__-41"><a href="#CartpoleWrapper.__init__-41"><span class="linenos">41</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span> <span class="o">=</span> <span class="n">dpole</span><span class="o">.</span><span class="n">transform_obs</span>
+</span><span id="CartpoleWrapper.__init__-42"><a href="#CartpoleWrapper.__init__-42"><span class="linenos">42</span></a>        <span class="n">env</span> <span class="o">=</span> <span class="n">CustomTransformObservation</span><span class="p">(</span>
+</span><span id="CartpoleWrapper.__init__-43"><a href="#CartpoleWrapper.__init__-43"><span class="linenos">43</span></a>            <span class="n">env</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span><span class="p">,</span> <span class="n">gym</span><span class="o">.</span><span class="n">spaces</span><span class="o">.</span><span class="n">Discrete</span><span class="p">(</span><span class="n">dpole</span><span class="o">.</span><span class="n">n_states</span><span class="p">)</span>
+</span><span id="CartpoleWrapper.__init__-44"><a href="#CartpoleWrapper.__init__-44"><span class="linenos">44</span></a>        <span class="p">)</span>
+</span><span id="CartpoleWrapper.__init__-45"><a href="#CartpoleWrapper.__init__-45"><span class="linenos">45</span></a>        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">env</span><span class="p">)</span>
 </span></pre></div>
 
 
-            <div class="docstring"><p>Modify the observation space and create transition and reward matrix P.</p>
+            <div class="docstring"><p>Wraps an environment to allow a modular transformation of the <code><a href="#CartpoleWrapper.step">step()</a></code> and <code><a href="#CartpoleWrapper.reset">reset()</a></code> methods.</p>
 
-<h2 id="parameters">Parameters</h2>
-
-<p>env : gymnasium.Env
-    Base environment.
-position_bins : int, optional
-    Number of discrete bins for the cart's position.
-velocity_bins : int, optional
-    Number of discrete bins for the cart's velocity.
-angular_velocity_bins : int, optional
-    Number of discrete bins for the pole's angular velocity.
-threshold_bins : float, optional
-    Step size for binned physics calculations.
-angular_center_resolution : float, optional
-    The resolution of angle bins near the center (around zero).
-angular_outer_resolution : float, optional
-    The resolution of angle bins away from the center.</p>
+<p>Args:
+    env: The environment to wrap</p>
 </div>
 
 
@@ -387,22 +261,21 @@ angular_outer_resolution : float, optional
 
     </div>
     <a class="headerlink" href="#CartpoleWrapper.P"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.P-80"><a href="#CartpoleWrapper.P-80"><span class="linenos">80</span></a>    <span class="nd">@property</span>
-</span><span id="CartpoleWrapper.P-81"><a href="#CartpoleWrapper.P-81"><span class="linenos">81</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="CartpoleWrapper.P-82"><a href="#CartpoleWrapper.P-82"><span class="linenos">82</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper.P-83"><a href="#CartpoleWrapper.P-83"><span class="linenos">83</span></a><span class="sd">        Returns</span>
-</span><span id="CartpoleWrapper.P-84"><a href="#CartpoleWrapper.P-84"><span class="linenos">84</span></a><span class="sd">        -------</span>
-</span><span id="CartpoleWrapper.P-85"><a href="#CartpoleWrapper.P-85"><span class="linenos">85</span></a><span class="sd">        dict</span>
-</span><span id="CartpoleWrapper.P-86"><a href="#CartpoleWrapper.P-86"><span class="linenos">86</span></a><span class="sd">            Transition/reward matrix.</span>
-</span><span id="CartpoleWrapper.P-87"><a href="#CartpoleWrapper.P-87"><span class="linenos">87</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper.P-88"><a href="#CartpoleWrapper.P-88"><span class="linenos">88</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.P-47"><a href="#CartpoleWrapper.P-47"><span class="linenos">47</span></a>    <span class="nd">@property</span>
+</span><span id="CartpoleWrapper.P-48"><a href="#CartpoleWrapper.P-48"><span class="linenos">48</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">P</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="CartpoleWrapper.P-49"><a href="#CartpoleWrapper.P-49"><span class="linenos">49</span></a><span class="w">        </span><span class="sd">"""Transitions keyed by state then action.</span>
+</span><span id="CartpoleWrapper.P-50"><a href="#CartpoleWrapper.P-50"><span class="linenos">50</span></a>
+</span><span id="CartpoleWrapper.P-51"><a href="#CartpoleWrapper.P-51"><span class="linenos">51</span></a><span class="sd">        Each entry is a list of (probability, next state, reward, terminated)</span>
+</span><span id="CartpoleWrapper.P-52"><a href="#CartpoleWrapper.P-52"><span class="linenos">52</span></a><span class="sd">        tuples. The termination flag covers physical failure.</span>
+</span><span id="CartpoleWrapper.P-53"><a href="#CartpoleWrapper.P-53"><span class="linenos">53</span></a><span class="sd">        """</span>
+</span><span id="CartpoleWrapper.P-54"><a href="#CartpoleWrapper.P-54"><span class="linenos">54</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_P</span>
 </span></pre></div>
 
 
-            <div class="docstring"><h2 id="returns">Returns</h2>
+            <div class="docstring"><p>Transitions keyed by state then action.</p>
 
-<p>dict
-    Transition/reward matrix.</p>
+<p>Each entry is a list of (probability, next state, reward, terminated)
+tuples. The termination flag covers physical failure.</p>
 </div>
 
 
@@ -416,22 +289,14 @@ angular_outer_resolution : float, optional
 
     </div>
     <a class="headerlink" href="#CartpoleWrapper.transform_obs"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.transform_obs-90"><a href="#CartpoleWrapper.transform_obs-90"><span class="linenos">90</span></a>    <span class="nd">@property</span>
-</span><span id="CartpoleWrapper.transform_obs-91"><a href="#CartpoleWrapper.transform_obs-91"><span class="linenos">91</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="CartpoleWrapper.transform_obs-92"><a href="#CartpoleWrapper.transform_obs-92"><span class="linenos">92</span></a><span class="w">        </span><span class="sd">"""</span>
-</span><span id="CartpoleWrapper.transform_obs-93"><a href="#CartpoleWrapper.transform_obs-93"><span class="linenos">93</span></a><span class="sd">        Returns</span>
-</span><span id="CartpoleWrapper.transform_obs-94"><a href="#CartpoleWrapper.transform_obs-94"><span class="linenos">94</span></a><span class="sd">        -------</span>
-</span><span id="CartpoleWrapper.transform_obs-95"><a href="#CartpoleWrapper.transform_obs-95"><span class="linenos">95</span></a><span class="sd">        lambda</span>
-</span><span id="CartpoleWrapper.transform_obs-96"><a href="#CartpoleWrapper.transform_obs-96"><span class="linenos">96</span></a><span class="sd">            Function that converts the observation.</span>
-</span><span id="CartpoleWrapper.transform_obs-97"><a href="#CartpoleWrapper.transform_obs-97"><span class="linenos">97</span></a><span class="sd">        """</span>
-</span><span id="CartpoleWrapper.transform_obs-98"><a href="#CartpoleWrapper.transform_obs-98"><span class="linenos">98</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="CartpoleWrapper.transform_obs-56"><a href="#CartpoleWrapper.transform_obs-56"><span class="linenos">56</span></a>    <span class="nd">@property</span>
+</span><span id="CartpoleWrapper.transform_obs-57"><a href="#CartpoleWrapper.transform_obs-57"><span class="linenos">57</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">transform_obs</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="CartpoleWrapper.transform_obs-58"><a href="#CartpoleWrapper.transform_obs-58"><span class="linenos">58</span></a><span class="w">        </span><span class="sd">"""Encode one raw CartPole observation using the model's grid."""</span>
+</span><span id="CartpoleWrapper.transform_obs-59"><a href="#CartpoleWrapper.transform_obs-59"><span class="linenos">59</span></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_transform_obs</span>
 </span></pre></div>
 
 
-            <div class="docstring"><h2 id="returns">Returns</h2>
-
-<p>lambda
-    Function that converts the observation.</p>
+            <div class="docstring"><p>Encode one raw CartPole observation using the model's grid.</p>
 </div>
 
 
