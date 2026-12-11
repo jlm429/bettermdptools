@@ -688,7 +688,10 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(
     ],
 )
 def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
-    model = DiscretizedPendulum(3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3)
+    dim_samples = 4 if damage == "too-many-outcomes" else 3
+    model = DiscretizedPendulum(
+        3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
+    )
     cache_file = next(tmp_path.glob("*.bin"))
     valid_content = cache_file.read_bytes()
     content = bytearray(valid_content)
@@ -699,7 +702,6 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
         "wrong-dimensions": ("<Q", struct.calcsize("<4sQ"), 5),
         "wrong-samples": ("<Q", struct.calcsize("<4s4Q"), 5),
         "empty-action": ("<Q", header_size, 0),
-        "too-many-outcomes": ("<Q", header_size, 2),
         "bad-probability-total": ("<d", first_record, 0.5),
         "bad-next-state": ("<Q", first_record + 8, model.state_space),
         "nonfinite-reward": ("<d", first_record + 16, float("nan")),
@@ -711,13 +713,28 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
         content.pop()
     elif damage == "trailing-data":
         content.extend(b"\0")
+    elif damage == "too-many-outcomes":
+        transition = struct.Struct("<dQdB")
+        (original_count,) = struct.unpack_from("<Q", content, header_size)
+        original_end = first_record + original_count * transition.size
+        outcome_count = (dim_samples - 2) ** 2 + 1
+        records = b"".join(
+            transition.pack(1 / outcome_count, destination, -1.0, 0)
+            for destination in range(outcome_count)
+        )
+        content[header_size:original_end] = struct.pack("<Q", outcome_count) + records
+        cells = model.state_space * model.action_space
+        maximum_size = header_size + cells * (
+            struct.calcsize("<Q") + (outcome_count - 1) * transition.size
+        )
+        assert len(content) <= maximum_size
     else:
         record_format, offset, value = changes[damage]
         struct.pack_into(record_format, content, offset, value)
     cache_file.write_bytes(content)
 
     rebuilt = DiscretizedPendulum(
-        3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=3
+        3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
     )
 
     assert rebuilt.P == model.P
