@@ -25,6 +25,7 @@ dependencies = [
     "pandas>=2.2,<3",
     "seaborn>=0.13,<0.14",
     "matplotlib>=3.8,<4",
+    "pillow>=13.0.0",
 ]
 
 [project.optional-dependencies]
