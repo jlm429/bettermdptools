@@ -38,6 +38,7 @@ class _CartPolePhysics:
             gym.wrappers.OrderEnforcing,
             gym.wrappers.PassiveEnvChecker,
             gym.wrappers.RecordEpisodeStatistics,
+            gym.wrappers.RecordVideo,
             gym.wrappers.RenderCollection,
         )
         while type(env) in supported_wrappers:
@@ -53,18 +54,18 @@ class _CartPolePhysics:
             raise ValueError(
                 "CartPole model requires euler or semi-implicit integration"
             )
-        numeric = (
-            self.gravity,
+        positive = (
             self.total_mass,
             self.masspole,
             self.length,
             self.polemass_length,
-            self.force_mag,
             self.tau,
             self.x_threshold,
             self.theta_threshold_radians,
         )
-        if not all(np.isfinite(numeric)) or min(numeric) <= 0:
+        if not all(np.isfinite((self.gravity, self.force_mag))):
+            raise ValueError("CartPole model requires finite gravity and force")
+        if not all(np.isfinite(positive)) or min(positive) <= 0:
             raise ValueError(
                 "CartPole model requires positive, finite physics parameters"
             )
@@ -116,7 +117,7 @@ class DiscretizedCartPole:
     it after changing either. Supported environments are Gymnasium's
     `CartPoleEnv` with Euler or semi-implicit integration, optionally wrapped by
     `TimeLimit`, `OrderEnforcing`, `PassiveEnvChecker`,
-    `RecordEpisodeStatistics`, or `RenderCollection`.
+    `RecordEpisodeStatistics`, `RecordVideo`, or `RenderCollection`.
     """
 
     def __init__(self, env: gym.Env):
@@ -128,11 +129,11 @@ class DiscretizedCartPole:
             physics.theta_threshold_radians,
             _VELOCITY_BOUNDS[1],
         )
-        self.edges = tuple(
+        self._edges = tuple(
             np.linspace(-limit, limit, count + 1)
             for limit, count in zip(limits, _SHAPE)
         )
-        for axis in self.edges:
+        for axis in self._edges:
             axis.setflags(write=False)
         self.P = self._build(physics)
 
@@ -145,14 +146,14 @@ class DiscretizedCartPole:
         observations = np.asarray(observations)
         indices = tuple(
             np.searchsorted(axis[1:-1], observations[..., i], side="right")
-            for i, axis in enumerate(self.edges)
+            for i, axis in enumerate(self._edges)
         )
         return np.ravel_multi_index(indices, _SHAPE)
 
     def _build(self, physics):
         cells = tuple(np.indices(_SHAPE).reshape(len(_SHAPE), -1))
-        lower = np.column_stack([axis[i] for axis, i in zip(self.edges, cells)])
-        upper = np.column_stack([axis[i + 1] for axis, i in zip(self.edges, cells)])
+        lower = np.column_stack([axis[i] for axis, i in zip(self._edges, cells)])
+        upper = np.column_stack([axis[i + 1] for axis, i in zip(self._edges, cells)])
         nodes, weights = np.polynomial.legendre.leggauss(_ORDER)
         node_indices = np.array(list(product(range(_ORDER), repeat=len(_SHAPE))))
         fractions = (nodes[node_indices] + 1) / 2

@@ -1,8 +1,10 @@
 """Validation for the default CartPole interval model."""
 
+import sys
 from collections import defaultdict
 from itertools import product
 from math import sqrt
+from types import ModuleType
 
 import gymnasium as gym
 import numpy as np
@@ -66,15 +68,37 @@ def test_direct_model_matches_wrapper():
         assert model.P == env.P
         obs, _ = base.reset(seed=990501)
         assert model.transform_obs(obs) == env.transform_obs(obs)
+        model.edges = tuple(np.array([0.0, 100.0, 200.0]) for _ in SHAPE)
+        assert model.transform_obs([0.0] * 4) == env.transform_obs([0.0] * 4)
     finally:
         base.close()
 
 
+def test_model_supports_video_wrapper(tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "moviepy", ModuleType("moviepy"))
+    recorded = gym.make("CartPole-v1", render_mode="rgb_array", max_episode_steps=1)
+    reference = gym.make("CartPole-v1", max_episode_steps=1)
+    try:
+        recorded = gym.wrappers.RecordVideo(
+            recorded, str(tmp_path / "videos"), episode_trigger=lambda _: False
+        )
+        model = DiscretizedCartPole(recorded)
+        wrapped = CartpoleWrapper(recorded)
+        expected = CartpoleWrapper(reference)
+        assert model.P == wrapped.P == expected.P
+        assert wrapped.reset(seed=990501) == expected.reset(seed=990501)
+        assert wrapped.step(1) == expected.step(1)
+    finally:
+        reference.close()
+        recorded.close()
+
+
+@pytest.mark.parametrize("zero_field", [None, "gravity", "force_mag"])
 @pytest.mark.parametrize(
     ("integrator", "sutton_barto"),
     list(product(("euler", "semi-implicit"), (False, True))),
 )
-def test_default_quadrature_matches_real_step(integrator, sutton_barto):
+def test_quadrature_matches_real_step(integrator, sutton_barto, zero_field):
     env = gym.make("CartPole-v1", sutton_barto_reward=sutton_barto)
     try:
         base = env.unwrapped
@@ -89,6 +113,8 @@ def test_default_quadrature_matches_real_step(integrator, sutton_barto):
             base.tau = 0.026
             base.x_threshold = 1.3
             base.theta_threshold_radians = 0.23
+        if zero_field is not None:
+            setattr(base, zero_field, 0.0)
         wrapped = CartpoleWrapper(env)
         edges = [
             np.linspace(-bound, bound, count + 1)
