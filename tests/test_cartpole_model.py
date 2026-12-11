@@ -74,7 +74,8 @@ def test_direct_model_matches_wrapper():
         base.close()
 
 
-def test_model_supports_video_wrapper(tmp_path, monkeypatch):
+@pytest.mark.parametrize("human_rendering", [False, True])
+def test_model_supports_rendering_wrappers(tmp_path, monkeypatch, human_rendering):
     monkeypatch.setitem(sys.modules, "moviepy", ModuleType("moviepy"))
     recorded = gym.make("CartPole-v1", render_mode="rgb_array", max_episode_steps=1)
     reference = gym.make("CartPole-v1", max_episode_steps=1)
@@ -82,6 +83,9 @@ def test_model_supports_video_wrapper(tmp_path, monkeypatch):
         recorded = gym.wrappers.RecordVideo(
             recorded, str(tmp_path / "videos"), episode_trigger=lambda _: False
         )
+        if human_rendering:
+            recorded = gym.wrappers.HumanRendering(recorded)
+            monkeypatch.setattr(recorded, "_render_frame", lambda: None)
         model = DiscretizedCartPole(recorded)
         wrapped = CartpoleWrapper(recorded)
         expected = CartpoleWrapper(reference)
@@ -93,12 +97,25 @@ def test_model_supports_video_wrapper(tmp_path, monkeypatch):
         recorded.close()
 
 
-@pytest.mark.parametrize("zero_field", [None, "gravity", "force_mag"])
+@pytest.mark.parametrize(
+    "physics_overrides",
+    [
+        pytest.param({}, id="standard"),
+        pytest.param({"gravity": 0.0}, id="zero-gravity"),
+        pytest.param({"force_mag": 0.0}, id="zero-force"),
+        pytest.param({"polemass_length": 0.0}, id="zero-polemass-length"),
+        pytest.param(
+            {"masspole": 0.0, "polemass_length": 0.0, "total_mass": 1.0},
+            id="massless-pole",
+        ),
+        pytest.param({"tau": 0.0}, id="frozen-state"),
+    ],
+)
 @pytest.mark.parametrize(
     ("integrator", "sutton_barto"),
     list(product(("euler", "semi-implicit"), (False, True))),
 )
-def test_quadrature_matches_real_step(integrator, sutton_barto, zero_field):
+def test_quadrature_matches_real_step(integrator, sutton_barto, physics_overrides):
     env = gym.make("CartPole-v1", sutton_barto_reward=sutton_barto)
     try:
         base = env.unwrapped
@@ -113,8 +130,8 @@ def test_quadrature_matches_real_step(integrator, sutton_barto, zero_field):
             base.tau = 0.026
             base.x_threshold = 1.3
             base.theta_threshold_radians = 0.23
-        if zero_field is not None:
-            setattr(base, zero_field, 0.0)
+        for name, value in physics_overrides.items():
+            setattr(base, name, value)
         wrapped = CartpoleWrapper(env)
         edges = [
             np.linspace(-bound, bound, count + 1)

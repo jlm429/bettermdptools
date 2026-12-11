@@ -34,6 +34,7 @@ class _CartPolePhysics:
         # These wrappers preserve CartPole's observation, action, and reward
         # semantics. TimeLimit adds truncation outside the modeled dynamics.
         supported_wrappers = (
+            gym.wrappers.HumanRendering,
             gym.wrappers.TimeLimit,
             gym.wrappers.OrderEnforcing,
             gym.wrappers.PassiveEnvChecker,
@@ -54,17 +55,21 @@ class _CartPolePhysics:
             raise ValueError(
                 "CartPole model requires euler or semi-implicit integration"
             )
+        finite = (
+            self.gravity,
+            self.masspole,
+            self.polemass_length,
+            self.force_mag,
+            self.tau,
+        )
         positive = (
             self.total_mass,
-            self.masspole,
             self.length,
-            self.polemass_length,
-            self.tau,
             self.x_threshold,
             self.theta_threshold_radians,
         )
-        if not all(np.isfinite((self.gravity, self.force_mag))):
-            raise ValueError("CartPole model requires finite gravity and force")
+        if not all(np.isfinite(finite)):
+            raise ValueError("CartPole model requires finite physics parameters")
         if not all(np.isfinite(positive)) or min(positive) <= 0:
             raise ValueError(
                 "CartPole model requires positive, finite physics parameters"
@@ -117,7 +122,8 @@ class DiscretizedCartPole:
     it after changing either. Supported environments are Gymnasium's
     `CartPoleEnv` with Euler or semi-implicit integration, optionally wrapped by
     `TimeLimit`, `OrderEnforcing`, `PassiveEnvChecker`,
-    `RecordEpisodeStatistics`, `RecordVideo`, or `RenderCollection`.
+    `RecordEpisodeStatistics`, `RecordVideo`, `RenderCollection`, or
+    `HumanRendering`.
     """
 
     def __init__(self, env: gym.Env):

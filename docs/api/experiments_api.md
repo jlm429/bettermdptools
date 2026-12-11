@@ -157,8 +157,8 @@ Each state-action row uses order-3 Gauss-Legendre quadrature along each of the
 four axes to approximate a uniform distribution of starting points within the
 cell. It uses the instance's Euler or semi-implicit dynamics. Gymnasium's
 standard chain and the transparent `RecordEpisodeStatistics`, `RecordVideo`,
-and `RenderCollection` wrappers are supported. Recreate the model or wrapper after
-changing the instance's physics or reward settings.
+`RenderCollection`, and `HumanRendering` wrappers are supported. Recreate the
+model or wrapper after changing the instance's physics or reward settings.
 
 Pass Gymnasium options such as `sutton_barto_reward` or `max_episode_steps`
 through `env_kwargs` in `run`, or through `gym_kwargs` in `EnvFactory.make`.
