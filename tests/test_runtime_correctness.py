@@ -640,29 +640,21 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(
     with gzip.open(legacy, "wb") as file:
         pickle.dump({}, file)
     legacy_content = legacy.read_bytes()
+    legacy_stat = legacy.stat()
     cache_file = legacy.parent / "cached_P_discretized_pendulum_v3_3_3_3_3.bin"
     if linked:
         try:
             cache_file.symlink_to(legacy)
         except (NotImplementedError, OSError) as error:
             pytest.skip(f"Symlink creation unavailable: {error}")
-        legacy_stat = legacy.stat()
-        real_os_open = os.open
-
-        def checked_os_open(path, flags, *args, **kwargs):
-            fd = real_os_open(path, flags, *args, **kwargs)
-            if os.path.samestat(os.fstat(fd), legacy_stat):
-                os.close(fd)
-                pytest.fail("The linked legacy cache was opened")
-            return fd
-
-        monkeypatch.setattr(os, "open", checked_os_open)
 
     def guard_legacy_open(real_open):
         def checked_open(filename, *args, **kwargs):
-            if Path(filename).name == legacy.name:
+            file = real_open(filename, *args, **kwargs)
+            if os.path.samestat(os.fstat(file.fileno()), legacy_stat):
+                file.close()
                 pytest.fail("The legacy cache was opened")
-            return real_open(filename, *args, **kwargs)
+            return file
 
         return checked_open
 
@@ -690,6 +682,8 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(
         "bad-probability-total",
         "bad-next-state",
         "nonfinite-reward",
+        "positive-reward",
+        "below-minimum-reward",
         "bad-terminal-flag",
     ],
 )
@@ -709,6 +703,8 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
         "bad-probability-total": ("<d", first_record, 0.5),
         "bad-next-state": ("<Q", first_record + 8, model.state_space),
         "nonfinite-reward": ("<d", first_record + 16, float("nan")),
+        "positive-reward": ("<d", first_record + 16, 0.01),
+        "below-minimum-reward": ("<d", first_record + 16, -16.28),
         "bad-terminal-flag": ("<B", first_record + 24, 2),
     }
     if damage == "incomplete":
@@ -728,14 +724,15 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
     assert cache_file.read_bytes() == valid_content
 
 
-def test_pendulum_publishes_cache_atomically(tmp_path, monkeypatch):
+@pytest.mark.parametrize("invalid_reward", [float("nan"), 0.01, -16.28])
+def test_pendulum_publishes_cache_atomically(tmp_path, monkeypatch, invalid_reward):
     real_builder = pendulum_discretized.setup_transition_probabilities_for_state
 
     def build_with_invalid_reward(args):
         state, actions = real_builder(args)
         if state == 1:
             probability, destination, _, terminated = actions[0][0]
-            actions[0][0] = (probability, destination, float("nan"), terminated)
+            actions[0][0] = (probability, destination, invalid_reward, terminated)
         return state, actions
 
     monkeypatch.setattr(

@@ -8,7 +8,7 @@ import os
 import stat
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from math import fsum, isclose, isfinite
+from math import fsum, isclose, pi
 from multiprocessing import get_start_method
 from numbers import Integral
 from struct import Struct
@@ -31,6 +31,16 @@ _CACHE_HEADER = Struct("<4s5Q")
 _CACHE_COUNT = Struct("<Q")
 _CACHE_TRANSITION = Struct("<dQdB")
 _CACHE_MAGIC = b"BMPT"
+_MAX_ANGULAR_VELOCITY = 8
+_MAX_TORQUE = 2
+_VELOCITY_COST_WEIGHT = 0.1
+_TORQUE_COST_WEIGHT = 0.001
+_MAX_COST = (
+    pi**2
+    + _VELOCITY_COST_WEIGHT * _MAX_ANGULAR_VELOCITY**2
+    + _TORQUE_COST_WEIGHT * _MAX_TORQUE**2
+)
+_REWARD_ROUNDING_TOLERANCE = 1e-9
 
 
 def _can_start_worker_processes():
@@ -71,7 +81,7 @@ def _valid_transitions(transitions, states):
             not 0 < probability <= 1
             or not 0 <= destination < states
             or destination in destinations
-            or not isfinite(reward)
+            or not -(_MAX_COST + _REWARD_ROUNDING_TOLERANCE) <= reward <= 0
             or terminated != 0  # Pendulum has no terminal states.
         ):
             return False
@@ -316,8 +326,8 @@ def compute_next_probable_states(
         for angular_velocity in angular_velocity_samples:
             costs = (
                 angle_normalize(angle) ** 2
-                + 0.1 * angular_velocity**2
-                + 0.001 * (torque**2)
+                + _VELOCITY_COST_WEIGHT * angular_velocity**2
+                + _TORQUE_COST_WEIGHT * torque**2
             )
 
             new_angular_velocity = (
@@ -472,9 +482,11 @@ class DiscretizedPendulum:
         self.dim_samples = dim_samples
         self.angle_bin_edges = generate_bin_edges(np.pi, angle_bins, 3, center=True)
         self.angular_velocity_bin_edges = generate_bin_edges(
-            8, angular_velocity_bins, 3, center=False
+            _MAX_ANGULAR_VELOCITY, angular_velocity_bins, 3, center=False
         )
-        self.torque_bin_edges = generate_bin_edges(2, torque_bins, 3, center=False)
+        self.torque_bin_edges = generate_bin_edges(
+            _MAX_TORQUE, torque_bins, 3, center=False
+        )
 
         configuration = (
             int(angle_bins),
