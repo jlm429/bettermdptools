@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Pendulum now reads a bounded, validated binary transition cache. The first use
-  after upgrading rebuilds the model and leaves legacy Pendulum `.pkl.gz` caches
-  untouched. You can remove those files to reclaim disk space.
+- Pendulum now uses a bounded, validated binary transition cache. After upgrading,
+  the first use of each cache configuration rebuilds the model. Legacy Pendulum
+  `.pkl.gz` caches are left untouched and can be removed to reclaim disk space.
 - Require Pillow 13.0.0 or later at runtime. The Poetry lock also updates Mako to
   1.4.3 and Black to 26.10.1.
 
