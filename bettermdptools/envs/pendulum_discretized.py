@@ -94,15 +94,80 @@ def _valid_transitions(transitions, states):
     )
 
 
+def _open_windows_cache(path):
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    create_file.restype = wintypes.HANDLE
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (wintypes.HANDLE,)
+    close_handle.restype = wintypes.BOOL
+    get_file_type = kernel32.GetFileType
+    get_file_type.argtypes = (wintypes.HANDLE,)
+    get_file_type.restype = wintypes.DWORD
+    get_file_info = kernel32.GetFileInformationByHandleEx
+    get_file_info.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+    )
+    get_file_info.restype = wintypes.BOOL
+
+    generic_read = 0x80000000
+    share_read_write_delete = 0x7
+    open_existing = 3
+    open_reparse_point = 0x00200000
+    disk_file_type = 1
+    file_attribute_tag_info = 9
+    handle = create_file(
+        os.fsdecode(path),
+        generic_read,
+        share_read_write_delete,
+        None,
+        open_existing,
+        open_reparse_point,
+        None,
+    )
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+
+    try:
+        if get_file_type(handle) != disk_file_type:
+            raise OSError(errno.EINVAL, "Cache entry is not a disk file", path)
+        attribute_tag = (wintypes.DWORD * 2)()
+        if not get_file_info(
+            handle, file_attribute_tag_info, attribute_tag, ctypes.sizeof(attribute_tag)
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if attribute_tag[0] & (
+            stat.FILE_ATTRIBUTE_REPARSE_POINT | stat.FILE_ATTRIBUTE_DIRECTORY
+        ):
+            raise OSError(errno.EINVAL, "Cache entry is not a regular file", path)
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY | os.O_NOINHERIT)
+    except BaseException:
+        close_handle(handle)
+        raise
+
+
 def _open_cache(path, flags):
     no_follow = getattr(os, "O_NOFOLLOW", 0)
     if not no_follow:
-        info = os.lstat(path)
-        attributes = getattr(info, "st_file_attributes", 0)
-        if not stat.S_ISREG(info.st_mode) or (
-            attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        ):
-            raise OSError(errno.EINVAL, "Cache entry is not a regular file", path)
+        if os.name == "nt":
+            return _open_windows_cache(path)
+        raise OSError(errno.ENOTSUP, "Atomic cache opening is unavailable", path)
     # Opening a named pipe must not block before the regular-file check.
     return os.open(path, flags | no_follow | getattr(os, "O_NONBLOCK", 0))
 
