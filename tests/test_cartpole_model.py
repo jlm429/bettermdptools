@@ -33,7 +33,9 @@ def test_default_model_probabilities_and_encoder():
         centers = np.array(
             list(product(*[(axis[1:] + axis[:-1]) / 2 for axis in edges]))
         )
-        np.testing.assert_array_equal(encoder(centers), np.arange(bundle.nS))
+        np.testing.assert_array_equal(
+            [encoder(center) for center in centers], np.arange(bundle.nS)
+        )
         assert encoder([-100] * 4) == 0
         assert encoder([100] * 4) == bundle.nS - 1
         assert encoder(np.array([-4.8, -np.inf, -0.42, -np.inf])) == 0
@@ -68,6 +70,9 @@ def test_direct_model_matches_wrapper():
         assert model.P == env.P
         obs, _ = base.reset(seed=990501)
         assert model.transform_obs(obs) == env.transform_obs(obs)
+        for encode in (model.transform_obs, env.transform_obs):
+            with pytest.raises(ValueError, match="single CartPole observation"):
+                encode([obs, obs])
         model.edges = tuple(np.array([0.0, 100.0, 200.0]) for _ in SHAPE)
         assert model.transform_obs([0.0] * 4) == env.transform_obs([0.0] * 4)
     finally:

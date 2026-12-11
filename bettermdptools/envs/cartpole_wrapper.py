@@ -54,5 +54,5 @@ class CartpoleWrapper(gym.Wrapper):
 
     @property
     def transform_obs(self):
-        """Encode raw CartPole observations using the model's grid."""
+        """Encode one raw CartPole observation using the model's grid."""
         return self._transform_obs

@@ -176,7 +176,9 @@ reports time-limit truncation separately, and can return both flags together.
   them from calls, including positional arguments.
 - Use `DiscretizedCartPole(env)` for direct construction. This replaces the
   legacy bin and reward constructor arguments and per-bin model methods.
-  Use `.transform_obs` for encoding and `.P` for transitions.
+  Use `model.transform_obs(observation)` to encode one observation and
+  `model.P` for transitions. Size tables with `model.n_states` for the
+  state count and `env.action_space.n` for the action count.
 - Pass a Gymnasium CartPole environment with only the supported wrappers
   listed above. Both constructors reject transforming wrappers such as
   `TransformReward` with `TypeError`.

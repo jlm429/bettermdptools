@@ -138,13 +138,21 @@ class DiscretizedCartPole:
             axis.setflags(write=False)
         self.P = self._build(physics)
 
-    def transform_obs(self, observations):
-        """Encode one observation or a batch as C-order state indices.
+    def transform_obs(self, observation):
+        """Encode one CartPole observation as a C-order state index.
 
-        The final axis contains the four CartPole coordinates. Interior edges
-        belong to the cell on their right. Overflow maps to the outer cells.
+        Supply the four CartPole coordinates in a single vector. Interior
+        edges belong to the cell on their right. Overflow maps to the outer
+        cells.
         """
-        observations = np.asarray(observations)
+        observation = np.asarray(observation)
+        if observation.shape != (len(_SHAPE),):
+            raise ValueError(
+                "Expected a single CartPole observation with four coordinates"
+            )
+        return self._encode(observation)
+
+    def _encode(self, observations):
         indices = tuple(
             np.searchsorted(axis[1:-1], observations[..., i], side="right")
             for i, axis in enumerate(self._edges)
@@ -164,7 +172,7 @@ class DiscretizedCartPole:
         for action in (0, 1):
             successor, terminated = physics.step(points, action)
             # Gymnasium tests termination at float64, then emits float32.
-            indices = self.transform_obs(successor.astype(np.float32))
+            indices = self._encode(successor.astype(np.float32))
             for state, row in enumerate(2 * indices + terminated):
                 outcomes, inverse = np.unique(row, return_inverse=True)
                 probabilities = np.bincount(inverse, weights=weights)
