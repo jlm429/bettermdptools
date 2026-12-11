@@ -3,6 +3,7 @@ Author: Aleksandr Spiridonov
 BSD 3-Clause License
 """
 
+import errno
 import os
 import stat
 import sys
@@ -84,8 +85,11 @@ def _valid_transitions(transitions, states):
 
 
 def _open_cache(path, flags):
+    no_follow = getattr(os, "O_NOFOLLOW", None)
+    if no_follow is None:
+        raise OSError(errno.ENOTSUP, "Safe cache opening is unavailable", path)
     # Opening a named pipe must not block before the regular-file check.
-    return os.open(path, flags | getattr(os, "O_NONBLOCK", 0))
+    return os.open(path, flags | no_follow | getattr(os, "O_NONBLOCK", 0))
 
 
 def _read_cached_transition_model(cached_model_path, configuration):

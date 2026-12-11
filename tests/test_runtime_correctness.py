@@ -1,5 +1,6 @@
 import builtins
 import gzip
+import os
 import pickle
 import struct
 import sys
@@ -621,13 +622,33 @@ def test_pendulum_cache_round_trip(tmp_path, monkeypatch):
             assert all(transition[3] is False for transition in transitions)
 
 
-def test_pendulum_ignores_legacy_cache_in_default_directory(tmp_path, monkeypatch):
+@pytest.mark.parametrize("linked", [False, True])
+def test_pendulum_ignores_legacy_cache_in_default_directory(
+    tmp_path, monkeypatch, linked
+):
     monkeypatch.chdir(tmp_path)
     legacy = tmp_path / "cached" / "cached_P_discretized_pendulum_v2_3_3_3_3.pkl.gz"
     legacy.parent.mkdir()
     with gzip.open(legacy, "wb") as file:
         pickle.dump({}, file)
     legacy_content = legacy.read_bytes()
+    cache_file = legacy.parent / "cached_P_discretized_pendulum_v3_3_3_3_3.bin"
+    if linked:
+        try:
+            cache_file.symlink_to(legacy)
+        except (NotImplementedError, OSError) as error:
+            pytest.skip(f"Symlink creation unavailable: {error}")
+        legacy_stat = legacy.stat()
+        real_os_open = os.open
+
+        def checked_os_open(path, flags, *args, **kwargs):
+            fd = real_os_open(path, flags, *args, **kwargs)
+            if os.path.samestat(os.fstat(fd), legacy_stat):
+                os.close(fd)
+                pytest.fail("The linked legacy cache was opened")
+            return fd
+
+        monkeypatch.setattr(os, "open", checked_os_open)
 
     def guard_legacy_open(real_open):
         def checked_open(filename, *args, **kwargs):
@@ -643,7 +664,8 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(tmp_path, monkeypatc
     model = DiscretizedPendulum(3, 3, 3, n_workers=1, dim_samples=3)
 
     assert len(model.P) == 9
-    assert (legacy.parent / "cached_P_discretized_pendulum_v3_3_3_3_3.bin").is_file()
+    assert not cache_file.is_symlink()
+    assert cache_file.is_file()
     assert legacy.read_bytes() == legacy_content
 
 

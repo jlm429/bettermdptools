@@ -14,8 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   untouched. You can remove those files to reclaim disk space.
 - Require Pillow 13.0.0 or later at runtime. Update downstream Pillow constraints
   that exclude this version. The Poetry lock also updates Mako to 1.4.3 and Black
-  to 26.10.1. Optuna users with their own lockfiles should resolve Mako 1.4.2 or
-  later.
+  to 26.10.1.
 
 ## [0.11.0] - 2026-09-06
 
