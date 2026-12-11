@@ -613,9 +613,7 @@ def test_pendulum_cache_round_trip(tmp_path, monkeypatch, bins):
     monkeypatch.setattr(
         DiscretizedPendulum, "setup_transition_probabilities", unexpected_build
     )
-    cached = DiscretizedPendulum(
-        *bins, n_workers=1, cache_dir=tmp_path, dim_samples=5
-    )
+    cached = DiscretizedPendulum(*bins, n_workers=1, cache_dir=tmp_path, dim_samples=5)
 
     assert cached.P == original.P
     original_planner = Planner(original.P)
