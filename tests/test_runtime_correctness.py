@@ -688,9 +688,13 @@ def test_pendulum_ignores_legacy_cache_in_default_directory(
     ],
 )
 def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
-    dim_samples = 4 if damage == "too-many-outcomes" else 3
+    framing_damage = damage in {"incomplete", "trailing-data"}
+    angle_bins = 5 if framing_damage else 3
+    dim_samples = 5 if framing_damage else 3
+    if damage == "too-many-outcomes":
+        dim_samples = 4
     model = DiscretizedPendulum(
-        3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
+        angle_bins, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
     )
     cache_file = next(tmp_path.glob("*.bin"))
     valid_content = cache_file.read_bytes()
@@ -731,10 +735,20 @@ def test_pendulum_rebuilds_invalid_cache(tmp_path, damage):
     else:
         record_format, offset, value = changes[damage]
         struct.pack_into(record_format, content, offset, value)
+    if framing_damage:
+        cells = model.state_space * model.action_space
+        count_size = struct.calcsize("<Q")
+        transition_size = struct.calcsize("<dQdB")
+        max_outcomes = min(model.state_space, (dim_samples - 2) ** 2)
+        minimum_size = header_size + cells * (count_size + transition_size)
+        maximum_size = header_size + cells * (
+            count_size + max_outcomes * transition_size
+        )
+        assert minimum_size <= len(content) <= maximum_size
     cache_file.write_bytes(content)
 
     rebuilt = DiscretizedPendulum(
-        3, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
+        angle_bins, 3, 3, n_workers=1, cache_dir=tmp_path, dim_samples=dim_samples
     )
 
     assert rebuilt.P == model.P
